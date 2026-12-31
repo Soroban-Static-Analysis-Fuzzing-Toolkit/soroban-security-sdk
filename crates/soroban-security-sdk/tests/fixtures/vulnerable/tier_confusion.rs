@@ -5,8 +5,9 @@ use soroban_sdk::{contractimpl, Address, Env};
 
 #[contractimpl]
 impl Token {
-    pub fn read_config(env: Env, caller: Address) {
-        caller.require_auth();
+    pub fn read_config(env: Env) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
         env.storage().persistent().set(&DataKey::Config, &1);
         env.storage()
             .persistent()

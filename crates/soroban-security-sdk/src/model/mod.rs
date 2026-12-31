@@ -13,6 +13,7 @@ pub mod auth;
 pub mod builder;
 pub mod calls;
 pub mod control;
+pub mod flow;
 pub mod storage;
 mod test_files;
 
@@ -20,6 +21,7 @@ pub use arithmetic::{ArithmeticSite, CastSite, IntegerOp};
 pub use auth::{AuthCheck, AuthKind};
 pub use calls::{ContractCall, RandomnessSite, RandomnessSource, RandomnessUse, UpgradeSite};
 pub use control::{LoopBound, LoopKind, LoopSite, PanicKind, PanicSite};
+pub use flow::{EntrypointFlow, LedgerKey, Origin, Value};
 pub use storage::{StorageAccess, StorageOp, StorageTier};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -212,6 +214,8 @@ pub struct ContractModel {
     /// `module::function(..)` calls to functions not defined in the analysed
     /// sources, keyed by caller — typically a library in another crate.
     pub external_calls: BTreeMap<String, Vec<String>>,
+    /// Per-entrypoint value flow, with helper calls followed.
+    pub flows: Vec<EntrypointFlow>,
 }
 
 /// Build the model for every file in `sources`.
@@ -333,21 +337,42 @@ impl ContractModel {
             .any(|op| op.access == StorageAccess::ExtendTtl)
     }
 
-    /// Authorization checks whose target text matches `expression`.
+    /// The value flow of an entrypoint.
+    pub fn flow(&self, entrypoint: &Entrypoint) -> Option<&EntrypointFlow> {
+        self.flows
+            .iter()
+            .find(|flow| flow.name == entrypoint.name && flow.contract == entrypoint.contract)
+    }
+
+    /// Authorization checks that cover `expression` when `function` is called.
     ///
-    /// The match is textual on canonical expressions, which is what a detector can
-    /// check without a full data-flow analysis: `from.require_auth()` binds to the
-    /// expression `from`.
+    /// Checks in the function's own body are matched textually on canonical
+    /// expressions: `from.require_auth()` binds to the expression `from`. For an
+    /// entrypoint, checks inside helpers are matched by value, so
+    /// `authorize(&env, &owner)` covers `owner` whatever the helper calls its
+    /// parameter, and a helper that authorizes another address does not. For any
+    /// other function, checks in helpers are matched textually too.
     pub fn auth_targets<'a>(&'a self, function: &str, expression: &str) -> Vec<&'a AuthCheck> {
-        let mut matches = Vec::new();
-        for name in self.reachable_functions(function) {
-            matches.extend(
-                self.auth_checks
-                    .iter()
-                    .filter(|check| check.site.function == name && check.binds_to(expression)),
-            );
-        }
-        matches
+        let flows: Vec<&EntrypointFlow> = self
+            .flows
+            .iter()
+            .filter(|flow| flow.name == function)
+            .collect();
+        let reachable = self.reachable_functions(function);
+        self.auth_checks
+            .iter()
+            .filter(|check| {
+                let site = check.site.function.as_str();
+                if site == function || flows.is_empty() {
+                    return reachable.iter().any(|name| name == site) && check.binds_to(expression);
+                }
+                flows.iter().flat_map(|flow| &flow.signers).any(|signer| {
+                    signer.place.file == check.site.file
+                        && signer.place.span == check.call_span
+                        && signer.address.as_param() == Some(expression)
+                })
+            })
+            .collect()
     }
 
     /// Every function reachable from `function`, including itself.
@@ -500,6 +525,32 @@ impl Token {
         assert_eq!(model.auth_targets("transfer", "from").len(), 1);
         assert_eq!(model.auth_targets("transfer", "admin").len(), 1);
         assert!(model.auth_targets("transfer", "someone_else").is_empty());
+    }
+
+    #[test]
+    fn auth_targets_follow_the_argument_into_a_helper() {
+        let model = model_of(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn withdraw(env: Env, owner: Address, other: Address) {
+        authorize(&env, &owner);
+    }
+    pub fn wrong(env: Env, who: Address, other: Address) {
+        authorize(&env, &other);
+    }
+}
+
+fn authorize(_env: &Env, who: &Address) {
+    who.require_auth();
+}
+"#,
+        );
+        assert_eq!(model.auth_targets("withdraw", "owner").len(), 1);
+        assert!(model.auth_targets("withdraw", "other").is_empty());
+        // The helper's parameter is also called `who`, but it is bound to `other`.
+        assert!(model.auth_targets("wrong", "who").is_empty());
+        assert_eq!(model.auth_targets("wrong", "other").len(), 1);
     }
 
     #[test]

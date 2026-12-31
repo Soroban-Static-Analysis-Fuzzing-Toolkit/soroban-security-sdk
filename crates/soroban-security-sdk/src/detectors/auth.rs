@@ -8,12 +8,14 @@ use crate::model::AuthKind;
 use crate::rule::{DetectorMeta, Reference, RuleId};
 use crate::severity::{Confidence, Severity};
 
+use super::access::{is_guarded_initializer, unapproved_token_move};
 use super::writes_state;
 
 /// `SSDK001`: a state-changing entrypoint with no authorization check.
 ///
 /// Soroban has no implicit sender. A contract that mutates ledger state without
 /// calling `require_auth` on some `Address` lets any caller perform the mutation.
+/// Moving tokens is a mutation too: it changes the token contract's ledger.
 #[derive(Debug, Default)]
 pub struct MissingRequireAuth;
 
@@ -30,7 +32,9 @@ impl Detector for MissingRequireAuth {
         "Soroban does not expose a caller identity the way most chains do; a contract \
          must ask the host to authorize an `Address` explicitly. An entrypoint that \
          writes to storage but never calls `require_auth` (directly or through a \
-         helper) is therefore callable by anyone.",
+         helper) is therefore callable by anyone. Sending the contract's own tokens to \
+         an address the caller chose counts as a state change even when nothing is \
+         written to storage. An initializer that can only run once is not reported.",
     )
     .tags(&["auth", "require-auth", "authorization"])
     .references(&[Reference::new(
@@ -46,27 +50,44 @@ impl Detector for MissingRequireAuth {
             if entrypoint.is_constructor || entrypoint.is_check_auth {
                 continue;
             }
-            if !writes_state(model, &entrypoint.name) {
-                continue;
-            }
             if model.has_transitive_auth(&entrypoint.name) {
                 continue;
             }
-            sink.report(format!(
-                "`{}` changes ledger state without authorizing any address",
-                entrypoint.name
-            ))
-            .primary(entrypoint.file, entrypoint.span)
-            .in_function(entrypoint.name.clone())
-            .note(
-                "No `require_auth` call is reachable from this entrypoint, so any \
-                 caller can invoke it.",
-            )
-            .help(
-                "Add `<address>.require_auth()` (or `env.require_auth(&address)`) before \
-                 the first state change.",
-            )
-            .emit();
+            let flow = model.flow(entrypoint);
+            let (effect, place) = if writes_state(model, &entrypoint.name) {
+                // Setting up the first admin has nobody to authorize it, and the
+                // guard stops everyone after that.
+                if flow.is_some_and(is_guarded_initializer) {
+                    continue;
+                }
+                ("changes ledger state", None)
+            } else if let Some(item) = flow.and_then(unapproved_token_move) {
+                ("moves tokens it holds or may spend", Some(item.place))
+            } else {
+                continue;
+            };
+            let mut report = sink
+                .report(format!(
+                    "`{}` {effect} without authorizing any address",
+                    entrypoint.name
+                ))
+                .primary(entrypoint.file, entrypoint.span);
+            if let Some(place) = place {
+                report = report
+                    .secondary(place.file, place.span)
+                    .label("the caller chooses who receives the tokens");
+            }
+            report
+                .in_function(entrypoint.name.clone())
+                .note(
+                    "No `require_auth` call is reachable from this entrypoint, so any \
+                     caller can invoke it.",
+                )
+                .help(
+                    "Add `<address>.require_auth()` (or `env.require_auth(&address)`) before \
+                     the first state change.",
+                )
+                .emit();
         }
     }
 }
