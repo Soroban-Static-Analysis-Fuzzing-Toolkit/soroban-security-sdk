@@ -178,21 +178,34 @@ impl PackageInfo {
 }
 
 /// The nearest manifest at or above `manifest`'s directory with a `[workspace]`
-/// table.
+/// table, looking no further up than the repository the manifest belongs to.
+///
+/// A checkout nested inside another project (a vendored dependency, or a clone
+/// under `target/`) is not a member of the outer workspace, so the outer release
+/// profile says nothing about how it is built.
 fn find_workspace_manifest(manifest: &Path) -> Option<PathBuf> {
     let start = std::fs::canonicalize(manifest).ok()?;
-    start.ancestors().skip(1).find_map(|directory| {
-        let candidate = directory.join("Cargo.toml");
-        let text = std::fs::read_to_string(&candidate).ok()?;
-        let table: toml::Table = text.parse().ok()?;
-        table.contains_key("workspace").then(|| {
-            if candidate == start {
-                manifest.to_path_buf()
-            } else {
-                candidate
-            }
+    let directories: Vec<&Path> = start.ancestors().skip(1).collect();
+    // `.git` is a directory in a clone and a file in a submodule or worktree.
+    let repository_root = directories
+        .iter()
+        .position(|directory| directory.join(".git").exists())
+        .unwrap_or(directories.len());
+    directories
+        .iter()
+        .take(repository_root + 1)
+        .find_map(|directory| {
+            let candidate = directory.join("Cargo.toml");
+            let text = std::fs::read_to_string(&candidate).ok()?;
+            let table: toml::Table = text.parse().ok()?;
+            table.contains_key("workspace").then(|| {
+                if candidate == start {
+                    manifest.to_path_buf()
+                } else {
+                    candidate
+                }
+            })
         })
-    })
 }
 
 #[cfg(test)]

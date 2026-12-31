@@ -158,6 +158,34 @@ fn members_use_the_workspace_release_profile() {
 }
 
 #[test]
+fn a_nested_checkout_does_not_inherit_the_outer_workspace_profile() {
+    let scratch = Scratch::new("nested-checkout");
+    // The outer project has no `overflow-checks`; the repository cloned inside it
+    // sets them in its own package.
+    scratch.write("Cargo.toml", "[workspace]\nmembers = []\n");
+    scratch.write("target/clone/.git/HEAD", "ref: refs/heads/main\n");
+    scratch.write(
+        "target/clone/vault/Cargo.toml",
+        &format!(
+            "{}\n[profile.release]\noverflow-checks = true\n",
+            contract_manifest("vault")
+        ),
+    );
+    scratch.write(
+        "target/clone/vault/src/lib.rs",
+        "#[contractimpl]\nimpl Vault { pub fn f(env: Env) {} }\n",
+    );
+    let workspace = Project::from_workspace(scratch.path().join("target/clone")).unwrap();
+    assert_eq!(workspace.projects.len(), 1);
+    assert!(
+        workspace.projects[0]
+            .package()
+            .unwrap()
+            .release_overflow_checks
+    );
+}
+
+#[test]
 fn report_paths_stay_relative_to_the_scanned_root() {
     let scratch = workspace();
     let workspace = Project::from_workspace(scratch.path()).unwrap();
