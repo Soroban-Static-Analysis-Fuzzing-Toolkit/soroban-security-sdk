@@ -76,6 +76,26 @@ const FIXTURES: &[Fixture] = &[
         expected: &[],
     },
     Fixture {
+        name: "clean/near_miss_wrong_address_in_struct.rs",
+        source: include_str!("fixtures/clean/near_miss_wrong_address_in_struct.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_wrong_address_in_map.rs",
+        source: include_str!("fixtures/clean/near_miss_wrong_address_in_map.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_inverted_admin_check.rs",
+        source: include_str!("fixtures/clean/near_miss_inverted_admin_check.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_unverified_setting.rs",
+        source: include_str!("fixtures/clean/near_miss_unverified_setting.rs"),
+        expected: &[],
+    },
+    Fixture {
         name: "clean/near_miss_reinitializable.rs",
         source: include_str!("fixtures/clean/near_miss_reinitializable.rs"),
         expected: &[],
@@ -94,6 +114,26 @@ const FIXTURES: &[Fixture] = &[
         name: "clean/near_miss_negative_amount.rs",
         source: include_str!("fixtures/clean/near_miss_negative_amount.rs"),
         expected: &[],
+    },
+    Fixture {
+        name: "vulnerable/wrong_address_in_struct.rs",
+        source: include_str!("fixtures/vulnerable/wrong_address_in_struct.rs"),
+        expected: &["SSDK027"],
+    },
+    Fixture {
+        name: "vulnerable/wrong_address_in_map.rs",
+        source: include_str!("fixtures/vulnerable/wrong_address_in_map.rs"),
+        expected: &["SSDK027"],
+    },
+    Fixture {
+        name: "vulnerable/inverted_admin_check.rs",
+        source: include_str!("fixtures/vulnerable/inverted_admin_check.rs"),
+        expected: &["SSDK033"],
+    },
+    Fixture {
+        name: "vulnerable/unverified_setting.rs",
+        source: include_str!("fixtures/vulnerable/unverified_setting.rs"),
+        expected: &["SSDK033"],
     },
     Fixture {
         name: "vulnerable/missing_auth.rs",
@@ -314,6 +354,44 @@ const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
             ("withdraw", "SSDK034"),
             ("deposit", "SSDK034"),
             ("stake", "SSDK034"),
+        ],
+    ),
+    (
+        "vulnerable/wrong_address_in_struct.rs",
+        &[
+            ("send", "SSDK027"),
+            ("send_unpacked", "SSDK027"),
+            ("send_packed", "SSDK027"),
+            ("send_batch", "SSDK027"),
+        ],
+    ),
+    (
+        "vulnerable/wrong_address_in_map.rs",
+        &[
+            ("burn", "SSDK027"),
+            ("burn_in_helper", "SSDK027"),
+            ("close", "SSDK027"),
+        ],
+    ),
+    (
+        "vulnerable/inverted_admin_check.rs",
+        &[
+            ("pause", "SSDK033"),
+            ("set_admin", "SSDK033"),
+            ("set_fee", "SSDK033"),
+            ("set_threshold", "SSDK033"),
+            ("set_oracle", "SSDK033"),
+        ],
+    ),
+    (
+        "vulnerable/unverified_setting.rs",
+        &[
+            ("set_rate", "SSDK033"),
+            ("set_price", "SSDK033"),
+            ("set_oracle", "SSDK033"),
+            ("set_limit", "SSDK033"),
+            ("set_treasury", "SSDK033"),
+            ("set_asset_price", "SSDK033"),
         ],
     ),
 ];

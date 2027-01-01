@@ -13,7 +13,11 @@
 //! # Limits
 //!
 //! - Branches are not separated: a check in one arm counts for the whole call.
-//!   That loses some bugs and avoids reporting correct code.
+//!   That loses some bugs and avoids reporting correct code. The exception is a
+//!   comparison that turns the matching address away, which vouches for nobody. It
+//!   is only recognised where the comparison is made, not through a helper that
+//!   returns `bool`.
+//! - A struct defined in another package has fields of unknown type.
 //! - A call that cannot be resolved to one function in the package is opaque. An
 //!   address or amount handed to it is assumed to be checked there
 //!   ([`EntrypointFlow::vetted`], [`EntrypointFlow::sign_checked`]).
@@ -38,6 +42,8 @@ use crate::syntax::ParamKind;
 const MAX_STEPS: usize = 50_000;
 /// Nested helper calls followed from an entrypoint.
 const MAX_DEPTH: usize = 12;
+/// Changes remembered for one stored map.
+const MAX_MAP_CHANGES: usize = 32;
 /// Nested expressions followed inside one function.
 const MAX_NESTING: usize = 120;
 
@@ -68,7 +74,7 @@ pub struct LedgerKey {
 impl LedgerKey {
     /// Whether the key is built from this parameter (or one of its fields).
     pub fn mentions(&self, param: &str) -> bool {
-        self.params.iter().any(|name| name == param)
+        self.params.iter().any(|name| is_part_of(param, name))
     }
 
     /// Whether one of the words in the key's name is in `words`.
@@ -78,6 +84,13 @@ impl LedgerKey {
     pub fn has_word(&self, words: &[&str]) -> bool {
         name_has_word(&self.name, words)
     }
+}
+
+/// Whether `param` is `whole` or a field of it: `request.user` is part of `request`.
+fn is_part_of(param: &str, whole: &str) -> bool {
+    param
+        .strip_prefix(whole)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// Whether one of the words in an identifier is in `words`.
@@ -111,11 +124,24 @@ pub struct Value {
     pub increased: bool,
     /// Struct fields set from a parameter, e.g. `admin` in `Config { admin }`.
     pub fields: BTreeSet<String>,
-    /// Elements of a tuple, array, `vec![]` or constructor, in order.
+    /// Elements of a tuple, array, `vec![]`, constructor or struct, in order.
     items: Vec<Value>,
+    /// Field names of `items`, when the value is a struct built in this package.
+    item_names: Vec<String>,
+    /// Entries changed with `map.set(key, value)` or `map.remove(key)`.
+    changes: Vec<MapChange>,
     /// Constructor the value was built with, e.g. `Balance`; names a ledger key.
     constructor: Option<String>,
     handle: Handle,
+}
+
+/// One entry of a map that was changed in memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MapChange {
+    /// Entrypoint parameters the entry's key is built from, in order.
+    params: Vec<String>,
+    /// New value; `None` for a removal.
+    value: Option<Value>,
 }
 
 /// Values that stand for an SDK object rather than data.
@@ -148,6 +174,26 @@ impl Value {
         self.decreased |= other.decreased;
         self.increased |= other.increased;
         self.fields.extend(other.fields.iter().cloned());
+        // Either of two structs: a field is no longer one known value.
+        if !other.origins.is_empty() {
+            self.item_names.clear();
+        }
+        for change in &other.changes {
+            self.record(change.clone());
+        }
+    }
+
+    fn record(&mut self, change: MapChange) {
+        if self.changes.len() < MAX_MAP_CHANGES && !self.changes.contains(&change) {
+            self.changes.push(change);
+        }
+    }
+
+    /// The value on its own, without the map or struct it was taken from.
+    fn detached(mut self) -> Self {
+        self.changes.clear();
+        self.forget_items();
+        self
     }
 
     fn join<'v>(values: impl IntoIterator<Item = &'v Value>) -> Self {
@@ -172,6 +218,28 @@ impl Value {
             Origin::Storage(key) => Some(key),
             _ => None,
         })
+    }
+
+    /// One field of a struct: `request.user` of a parameter, or the value the field
+    /// was given when the struct was built here.
+    fn field(&self, name: &str) -> Value {
+        if let Some(index) = self.item_names.iter().position(|item| item == name) {
+            if let Some(item) = self.items.get(index) {
+                return item.clone();
+            }
+        }
+        if let Some(param) = self.as_param() {
+            return Value::of(Origin::Param(format!("{param}.{name}")));
+        }
+        let mut whole = self.clone();
+        whole.forget_items();
+        whole
+    }
+
+    /// Stop telling the elements apart; `origins` still covers all of them.
+    fn forget_items(&mut self) {
+        self.items.clear();
+        self.item_names.clear();
     }
 
     /// The parameter this value is, when it is nothing else.
@@ -258,9 +326,15 @@ pub struct EntrypointFlow {
     pub moves: Vec<TokenMove>,
     /// Calls that replace the contract's code.
     pub upgrades: Vec<Place>,
+    /// Addresses among the parameters that ledger keys are built from, including
+    /// fields of a struct parameter: `from`, `request.from`.
+    pub addresses: BTreeSet<String>,
     /// Address parameters compared with something the caller does not choose, or
     /// handed to code this pass cannot see.
     pub vetted: BTreeSet<String>,
+    /// Address parameters whose *matching* value is turned away, as in
+    /// `if caller == admin { panic!() }`. That check lets every other address in.
+    pub turned_away: BTreeSet<String>,
     /// Parameters compared with a lower bound, or handed to code that this pass
     /// cannot see or that rejects negative amounts itself.
     pub sign_checked: BTreeSet<String>,
@@ -288,7 +362,7 @@ impl EntrypointFlow {
                 .iter()
                 .any(|origin| !matches!(origin, Origin::Param(_) | Origin::Constant(_)))
             || signer.address.params().any(|param| {
-                self.vetted.contains(param)
+                self.vetted.iter().any(|whole| is_part_of(param, whole))
                     || self.reads.iter().any(|key| {
                         // `has(Role(caller))` is a membership test; reading an
                         // entry that is then rewritten is ordinary bookkeeping.
@@ -304,11 +378,19 @@ impl EntrypointFlow {
         self.signers.iter().any(|signer| self.is_trusted(signer))
     }
 
+    /// The signer that is compared with a stored address the wrong way round.
+    pub fn inverted_check(&self) -> Option<&str> {
+        self.signers
+            .iter()
+            .flat_map(|signer| signer.address.params())
+            .find(|param| self.turned_away.contains(*param))
+    }
+
     /// Whether this parameter signs the call.
     pub fn is_signed_by(&self, param: &str) -> bool {
         self.signers
             .iter()
-            .any(|signer| signer.address.params().any(|name| name == param))
+            .any(|signer| signer.address.params().any(|name| is_part_of(param, name)))
     }
 }
 
@@ -384,7 +466,17 @@ pub(crate) fn build(
             .or_default()
             .push(index);
     }
-    let package = Package { functions, by_name };
+    let mut structs = Structs::default();
+    for source in sources.iter() {
+        if !skip.contains(&source.id()) {
+            structs.collect(&source.syntax().items);
+        }
+    }
+    let package = Package {
+        functions,
+        by_name,
+        structs,
+    };
     package
         .functions
         .iter()
@@ -457,6 +549,70 @@ fn collect<'a>(
 struct Package<'a> {
     functions: Vec<Function<'a>>,
     by_name: HashMap<String, Vec<usize>>,
+    structs: Structs<'a>,
+}
+
+/// Field types of the structs in the package, by struct name.
+#[derive(Default)]
+struct Structs<'a> {
+    by_name: HashMap<String, Vec<&'a syn::ItemStruct>>,
+}
+
+impl<'a> Structs<'a> {
+    fn collect(&mut self, items: &'a [syn::Item]) {
+        for item in items {
+            match item {
+                syn::Item::Struct(item) => {
+                    let known = self.by_name.entry(item.ident.to_string()).or_default();
+                    known.push(item);
+                }
+                syn::Item::Mod(module) => {
+                    if let Some((_, nested)) = &module.content {
+                        self.collect(nested);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether following `fields` from a value of type `ty` ends at an `Address`.
+    ///
+    /// A `Vec<T>` stands for its elements, because iterating it keeps the
+    /// parameter's name. Two structs with one name must agree.
+    fn is_address(&self, ty: &syn::Type, fields: &[&str]) -> bool {
+        let Some((first, rest)) = fields.split_first() else {
+            return classify_type(ty) == ParamKind::Address;
+        };
+        let ty = match ty {
+            syn::Type::Reference(inner) => &*inner.elem,
+            other => other,
+        };
+        let syn::Type::Path(path) = ty else {
+            return false;
+        };
+        let Some(segment) = path.path.segments.last() else {
+            return false;
+        };
+        if segment.ident == "Vec" {
+            let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+                return false;
+            };
+            return match arguments.args.first() {
+                Some(syn::GenericArgument::Type(element)) => self.is_address(element, fields),
+                _ => false,
+            };
+        }
+        let Some(candidates) = self.by_name.get(&segment.ident.to_string()) else {
+            return false;
+        };
+        candidates.iter().all(|item| {
+            item.fields
+                .iter()
+                .find(|field| field.ident.as_ref().is_some_and(|name| name == first))
+                .is_some_and(|field| self.is_address(&field.ty, rest))
+        })
+    }
 }
 
 /// Result of looking a call up in the package.
@@ -547,6 +703,11 @@ struct Evaluator<'p, 'a> {
     flow: EntrypointFlow,
     steps: usize,
     nesting: usize,
+    /// The comparison evaluated next turns a *matching* address away, so it does not
+    /// vouch for the ones that pass: `if caller == admin { panic!() }`.
+    rejects_match: bool,
+    /// Final values of the `&mut` parameters of the function evaluated last.
+    left_by_callee: Vec<Option<Value>>,
 }
 
 impl<'p, 'a> Evaluator<'p, 'a> {
@@ -562,6 +723,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             },
             steps: 0,
             nesting: 0,
+            rejects_match: false,
+            left_by_callee: Vec::new(),
         };
         let arguments = params_of(function.sig)
             .into_iter()
@@ -571,7 +734,27 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             })
             .collect();
         evaluator.enter(index, None, arguments);
-        evaluator.flow
+        let mut flow = evaluator.flow;
+        flow.addresses = flow
+            .writes
+            .iter()
+            .flat_map(|write| &write.key.params)
+            .filter(|path| {
+                let mut fields = path.split('.');
+                let root = fields.next().unwrap_or_default();
+                let fields: Vec<&str> = fields.collect();
+                params_of(function.sig)
+                    .iter()
+                    .position(|param| param.name == root)
+                    .and_then(|position| function.sig.inputs.iter().nth(position))
+                    .is_some_and(|input| match input {
+                        syn::FnArg::Typed(typed) => package.structs.is_address(&typed.ty, &fields),
+                        syn::FnArg::Receiver(_) => false,
+                    })
+            })
+            .cloned()
+            .collect();
+        flow
     }
 
     /// Evaluate a function body with its parameters bound to `arguments`.
@@ -608,6 +791,21 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         self.role_macros(function);
         let tail = self.block(&function.block.stmts);
         let frame = self.frames.pop().expect("the frame pushed above");
+        self.left_by_callee = function
+            .sig
+            .inputs
+            .iter()
+            .filter_map(|input| match input {
+                syn::FnArg::Typed(typed) => Some(typed),
+                syn::FnArg::Receiver(_) => None,
+            })
+            .map(|typed| match (&*typed.ty, &*typed.pat) {
+                (syn::Type::Reference(ty), Pat::Ident(name)) if ty.mutability.is_some() => {
+                    frame.locals.get(&name.ident.to_string()).cloned()
+                }
+                _ => None,
+            })
+            .collect();
         let mut result = tail;
         result.absorb(&frame.returned);
         result
@@ -698,8 +896,47 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn condition(&mut self, expr: &Expr) {
-        let value = self.eval(expr);
-        self.guard(&value);
+        self.condition_requiring(expr, None);
+    }
+
+    /// Evaluate a condition that must be `required` for the call to go on, or `None`
+    /// when both outcomes do.
+    fn condition_requiring(&mut self, expr: &Expr, required: Option<bool>) {
+        use syn::BinOp;
+        if self.nesting > MAX_NESTING {
+            self.flow.truncated = true;
+            return;
+        }
+        self.nesting += 1;
+        match expr {
+            Expr::Paren(inner) => self.condition_requiring(&inner.expr, required),
+            Expr::Group(inner) => self.condition_requiring(&inner.expr, required),
+            Expr::Unary(inner) if matches!(inner.op, syn::UnOp::Not(_)) => {
+                self.condition_requiring(&inner.expr, required.map(|value| !value));
+            }
+            Expr::Binary(binary) if matches!(binary.op, BinOp::And(_) | BinOp::Or(_)) => {
+                self.condition_requiring(&binary.left, required);
+                self.condition_requiring(&binary.right, required);
+            }
+            _ => {
+                self.rejects_match = match expr {
+                    Expr::Binary(binary) => match binary.op {
+                        BinOp::Eq(_) => required == Some(false),
+                        BinOp::Ne(_) => required == Some(true),
+                        _ => false,
+                    },
+                    Expr::MethodCall(call) => match call.method.to_string().as_str() {
+                        "eq" | "contains" | "contains_key" => required == Some(false),
+                        "ne" => required == Some(true),
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                let value = self.eval(expr);
+                self.guard(&value);
+            }
+        }
+        self.nesting -= 1;
     }
 
     fn eval(&mut self, expr: &Expr) -> Value {
@@ -746,7 +983,18 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 value
             }
             Expr::If(expr) => {
-                self.condition(&expr.cond);
+                let otherwise = expr.else_branch.as_ref().map(|(_, other)| &**other);
+                let required = match (
+                    rejects(&expr.then_branch),
+                    otherwise.is_some_and(
+                        |other| matches!(other, Expr::Block(other) if rejects(&other.block)),
+                    ),
+                ) {
+                    (true, false) => Some(false),
+                    (false, true) => Some(true),
+                    _ => None,
+                };
+                self.condition_requiring(&expr.cond, required);
                 let mut value = self.conditional_block(&expr.then_branch);
                 if let Some((_, otherwise)) = &expr.else_branch {
                     value.absorb(&self.conditionally(otherwise));
@@ -801,6 +1049,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     constructor: last_segment(&expr.path).map(ToString::to_string),
                     ..Value::default()
                 };
+                let mut names = Vec::new();
                 for field in &expr.fields {
                     let inner = self.eval(&field.expr);
                     if inner.params().next().is_some() {
@@ -810,10 +1059,15 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     }
                     value.absorb(&inner);
                     value.items.push(inner);
+                    names.push(match &field.member {
+                        syn::Member::Named(name) => name.to_string(),
+                        syn::Member::Unnamed(index) => index.index.to_string(),
+                    });
                 }
                 if let Some(rest) = &expr.rest {
                     value.absorb(&self.eval(rest));
                 }
+                value.item_names = names;
                 value
             }
             Expr::Tuple(tuple) => self.sequence(tuple.elems.iter()),
@@ -848,18 +1102,21 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn field(&mut self, field: &syn::ExprField) -> Value {
-        let mut value = self.eval(&field.base);
+        let value = self.eval(&field.base);
         if let syn::Member::Unnamed(index) = &field.member {
             if let Some(item) = value.items.get(index.index as usize) {
                 return item.clone();
             }
         }
         // `request.user` and `request.to` are different inputs.
-        if let (Some(param), syn::Member::Named(name)) = (value.as_param(), &field.member) {
-            return Value::of(Origin::Param(format!("{param}.{name}")));
+        match &field.member {
+            syn::Member::Named(name) => value.field(&name.to_string()),
+            syn::Member::Unnamed(_) => {
+                let mut whole = value;
+                whole.forget_items();
+                whole
+            }
         }
-        value.items.clear();
-        value
     }
 
     fn assign(&mut self, target: &Expr, value: Value) {
@@ -874,6 +1131,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let slot = frame.locals.entry(name).or_default();
                 if conditional {
                     slot.absorb(&value);
+                    slot.forget_items();
                 } else {
                     *slot = value;
                 }
@@ -895,6 +1153,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                         let frame = self.frame();
                         let slot = frame.locals.entry(name.to_string()).or_default();
                         slot.absorb(&changed);
+                        slot.forget_items();
                     }
                 }
             }
@@ -904,11 +1163,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
 
     fn binary(&mut self, node: &syn::ExprBinary) -> Value {
         use syn::BinOp;
+        let rejects_match = std::mem::take(&mut self.rejects_match);
         let left = self.eval(&node.left);
         let right = self.eval(&node.right);
         match node.op {
             BinOp::Eq(_) | BinOp::Ne(_) => {
-                self.compared(&left, &right);
+                self.compared(&left, &right, rejects_match);
             }
             BinOp::Lt(_) | BinOp::Le(_) | BinOp::Gt(_) | BinOp::Ge(_) => {
                 self.bounded(&left, &right);
@@ -925,20 +1185,25 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             _ => {}
         }
         let mut value = Value::join([&left, &right]);
-        value.items.clear();
+        value.forget_items();
         value
     }
 
     /// `left == right`: an address the caller chose is vetted by comparing it
-    /// with something the caller did not choose.
-    fn compared(&mut self, left: &Value, right: &Value) {
+    /// with something the caller did not choose, unless a match is turned away.
+    fn compared(&mut self, left: &Value, right: &Value, rejects_match: bool) {
         for (value, against) in [(left, right), (right, left)] {
             let independent = against
                 .origins
                 .iter()
                 .any(|origin| !matches!(origin, Origin::Param(_)));
             if independent {
-                self.flow.vetted.extend(value.params().map(str::to_string));
+                let known = if rejects_match {
+                    &mut self.flow.turned_away
+                } else {
+                    &mut self.flow.vetted
+                };
+                known.extend(value.params().map(str::to_string));
             }
         }
     }
@@ -1006,7 +1271,17 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let mut arguments = arguments;
                 let has_receiver = self.package.functions[index].sig.receiver().is_some();
                 let receiver = (has_receiver && !arguments.is_empty()).then(|| arguments.remove(0));
-                return self.enter(index, receiver, arguments);
+                self.left_by_callee.clear();
+                let result = self.enter(index, receiver, arguments);
+                // `debit(&mut balances, ..)` changes the caller's `balances`.
+                let changed = std::mem::take(&mut self.left_by_callee);
+                let passed = node.args.iter().skip(usize::from(has_receiver));
+                for (argument, value) in passed.zip(changed) {
+                    if let Some(value) = value {
+                        self.assign(argument, value);
+                    }
+                }
+                return result;
             }
             Lookup::Ambiguous => {
                 self.escape(&arguments);
@@ -1045,6 +1320,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn method(&mut self, node: &syn::ExprMethodCall) -> Value {
+        let rejects_match = std::mem::take(&mut self.rejects_match);
         let method = node.method.to_string();
         let receiver = self.eval(&node.receiver);
 
@@ -1131,7 +1407,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
             "contains" | "contains_key" | "eq" | "ne" => {
                 for argument in &arguments {
-                    self.compared(argument, &receiver);
+                    self.compared(argument, &receiver, rejects_match);
                 }
             }
             "is_negative" | "is_positive" | "signum" | "abs" | "checked_abs" | "unsigned_abs"
@@ -1160,6 +1436,9 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             },
         }
 
+        // `balances.get(id)` on a `Map` loaded from the ledger reads one entry of it.
+        let entry = self.map_entry(&method, &receiver, &arguments);
+
         // Everything else passes its inputs through: `.unwrap_or(0)`, `.into_val(..)`,
         // `.iter()`, `.get(i)`.
         let mut value = receiver;
@@ -1169,14 +1448,68 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 value.absorb(argument);
             }
         }
+        if let Some(change) = entry {
+            value.record(change);
+        } else if method == "get" {
+            value.changes.clear();
+        }
         // `list.push_back(x)` changes `list`.
         if matches!(
             method.as_str(),
-            "push_back" | "push_front" | "set" | "insert" | "append"
+            "push_back" | "push_front" | "set" | "insert" | "append" | "remove"
         ) {
             self.assign(&node.receiver, value.clone());
         }
         value
+    }
+
+    /// Note which entry of a stored map is read, and return the change if it is written.
+    fn map_entry(&mut self, method: &str, map: &Value, arguments: &[Value]) -> Option<MapChange> {
+        let (key, value) = match (method, arguments) {
+            ("get" | "get_unchecked" | "try_get" | "contains_key", [key]) => (key, None),
+            ("set", [key, value]) => (key, Some(value)),
+            ("remove", [key]) => (key, None),
+            _ => return None,
+        };
+        let mut params = Vec::new();
+        collect_params(key, &mut params);
+        if map.ledger_keys().next().is_none() || params.is_empty() {
+            return None;
+        }
+        if matches!(method, "set" | "remove") {
+            return Some(MapChange {
+                params,
+                value: value.cloned().map(Value::detached),
+            });
+        }
+        for stored in map.ledger_keys() {
+            let mut entry = stored.clone();
+            entry.params.extend(params.iter().cloned());
+            self.flow.reads.insert(entry);
+        }
+        None
+    }
+
+    /// Record a ledger write, and one more for each map entry it changes.
+    fn write(&mut self, key: LedgerKey, value: Option<Value>, place: Place) {
+        let changes = value
+            .as_ref()
+            .map(|value| value.changes.clone())
+            .unwrap_or_default();
+        self.flow.writes.push(LedgerWrite {
+            key: key.clone(),
+            value,
+            place,
+        });
+        for change in changes {
+            let mut entry = key.clone();
+            entry.params.extend(change.params);
+            self.flow.writes.push(LedgerWrite {
+                key: entry,
+                value: change.value,
+                place,
+            });
+        }
     }
 
     fn storage(&mut self, node: &syn::ExprMethodCall, method: &str, receiver: Value) -> Value {
@@ -1190,19 +1523,11 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
             ("set", Some(key)) => {
                 let value = node.args.get(1).map(|arg| self.eval(arg));
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: Some(value.unwrap_or_default()),
-                    place,
-                });
+                self.write(key, Some(value.unwrap_or_default()), place);
                 Value::default()
             }
             ("remove", Some(key)) => {
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: None,
-                    place,
-                });
+                self.write(key, None, place);
                 Value::default()
             }
             ("update" | "try_update", Some(key)) => {
@@ -1213,11 +1538,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     .map(|arg| self.eval(arg))
                     .unwrap_or_default();
                 value.origins.insert(Origin::Storage(key.clone()));
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: Some(value.clone()),
-                    place,
-                });
+                self.write(key, Some(value.clone()), place);
                 value
             }
             _ => Value::default(),
@@ -1282,7 +1603,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => {
                 let values: Vec<Value> = arguments.iter().map(|arg| self.eval(arg)).collect();
                 if let [left, right, ..] = values.as_slice() {
-                    self.compared(left, right);
+                    self.compared(left, right, name.ends_with("_ne"));
                     self.guard(left);
                     self.guard(right);
                 }
@@ -1291,7 +1612,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             "assert" | "debug_assert" | "require" | "ensure" | "assert_with_error" => {
                 // `assert_with_error!(&env, condition, error)`
                 for argument in &arguments {
-                    self.condition(argument);
+                    self.condition_requiring(argument, Some(true));
                 }
                 Value::default()
             }
@@ -1302,6 +1623,33 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 Value::default()
             }
         }
+    }
+}
+
+/// Whether a block ends by failing the call: a panic or an `Err`.
+fn rejects(block: &syn::Block) -> bool {
+    let fails = |mac: &syn::Macro| {
+        last_segment(&mac.path).is_some_and(|name| {
+            ["panic", "panic_with_error", "unreachable"]
+                .iter()
+                .any(|known| name == known)
+        })
+    };
+    let is_error = |expr: &Expr| match expr {
+        Expr::Call(call) => {
+            matches!(&*call.func, Expr::Path(path) if path.path.is_ident("Err"))
+        }
+        _ => false,
+    };
+    match block.stmts.last() {
+        Some(Stmt::Macro(stmt)) => fails(&stmt.mac),
+        Some(Stmt::Expr(expr, semicolon)) => match expr {
+            Expr::Macro(expr) => fails(&expr.mac),
+            Expr::Return(expr) => expr.expr.as_deref().is_some_and(is_error),
+            Expr::MethodCall(call) => call.method == "panic_with_error",
+            other => semicolon.is_none() && is_error(other),
+        },
+        _ => false,
     }
 }
 
@@ -1352,12 +1700,9 @@ fn bind(pat: &Pat, value: &Value, locals: &mut HashMap<String, Value>) {
         }
         Pat::Struct(item) => {
             for field in &item.fields {
-                // Destructuring a parameter names its fields, like `param.field`.
-                let part = match (value.as_param(), &field.member) {
-                    (Some(param), syn::Member::Named(name)) => {
-                        Value::of(Origin::Param(format!("{param}.{name}")))
-                    }
-                    _ => value.clone(),
+                let part = match &field.member {
+                    syn::Member::Named(name) => value.field(&name.to_string()),
+                    syn::Member::Unnamed(_) => value.clone(),
                 };
                 bind(&field.pat, &part, locals);
             }

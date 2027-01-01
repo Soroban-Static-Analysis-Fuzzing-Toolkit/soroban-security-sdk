@@ -109,6 +109,18 @@ spender signing instead of the owner, a skipped allowance check (`transfer_from`
 This was a one-off check by the rules' author on code that was used to tune them, so
 it shows the rules work on real code, not how often they will.
 
+### Structs, stored maps, inverted checks and settings
+
+Before v0.3.0 was released, SSDK027 learned to follow addresses inside a struct and
+balances inside a stored `Map`, and SSDK033 learned to spot an admin check that is the
+wrong way round and settings such as `RATE` or `Price`. The corpus was scanned again
+after each step. The findings are the same 111, one by one.
+
+An early version did report two more, `transfer_from` and `burn_from` in the
+soroban-examples `token`. Both were false: when a helper returned one of two structs,
+the scanner kept the fields of the first and lost the link to the allowance. The case
+is now part of the test corpus.
+
 ### Upgrades and deployments written for soroban-sdk 30
 
 Until now SSDK012, SSDK024 and SSDK033 only knew the names used before
