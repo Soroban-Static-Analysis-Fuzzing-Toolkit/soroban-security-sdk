@@ -1,0 +1,172 @@
+# What each case is, decided before the scanner was run on it.
+#
+# rule      the rule that should report the bug; "none" if no rule covers this kind
+# function  where the bug is
+# also      another rule that describes the same bug correctly; not a false alarm
+#           on vulnerable.rs, and not counted as a catch
+
+[transfer_recipient_signs]
+rule = "SSDK027"
+function = "transfer"
+bug = "The recipient signs a transfer instead of the sender, so a thief takes a victim's balance."
+
+[pause_any_caller]
+rule = "SSDK033"
+function = "pause"
+bug = "The caller signs for itself and is never compared with the admin, so a stranger pauses the contract."
+
+[init_twice]
+rule = "SSDK030"
+function = "init"
+bug = "The initializer can be called again, so a stranger becomes admin."
+
+[sweep_no_auth]
+rule = "SSDK001"
+function = "sweep"
+bug = "The contract sends its own tokens to anyone who asks, and writes no storage doing it."
+
+[deposit_negative]
+rule = "SSDK034"
+function = "deposit"
+bug = "A negative amount is accepted, so a balance goes below zero."
+
+[withdraw_no_auth]
+rule = "SSDK001"
+function = "withdraw"
+bug = "Nobody signs a withdrawal, so anyone can empty someone else's balance."
+
+[set_price_no_auth]
+rule = "SSDK001"
+function = "set_price"
+bug = "Anyone can set the oracle price."
+
+[approve_by_spender]
+rule = "SSDK027"
+function = "approve"
+bug = "The spender signs its own allowance, so it can approve itself for a victim's tokens."
+
+[transfer_from_no_allowance]
+rule = "SSDK027"
+function = "transfer_from"
+bug = "The allowance is never checked, so any spender moves any balance."
+
+[burn_wrong_signer_in_helper]
+rule = "SSDK027"
+function = "burn"
+bug = "A helper authorizes the operator instead of the owner, so anyone burns a victim's tokens."
+
+[set_admin_signed_by_new_admin]
+rule = "SSDK033"
+function = "set_admin"
+bug = "The new admin signs its own appointment, so anyone takes over."
+
+[mint_any_minter]
+rule = "SSDK033"
+function = "mint"
+bug = "Whoever signs as `minter` can mint; the stored minter is never consulted."
+
+[grant_role_any_caller]
+rule = "SSDK033"
+function = "grant"
+bug = "Anyone can grant a role, including to themselves."
+
+[admin_check_ignored]
+rule = "SSDK033"
+function = "set_fee"
+bug = "The admin comparison is computed but its result is never used."
+
+[auth_only_for_large_amounts]
+rule = "SSDK001"
+function = "withdraw"
+bug = "The owner only signs above a threshold, so small withdrawals need no signature."
+
+[upgrade_no_auth]
+rule = "SSDK012"
+function = "upgrade"
+bug = "Anyone can replace the contract's code."
+
+[upgrade_any_caller]
+rule = "SSDK033"
+function = "upgrade"
+bug = "The upgrade is signed by whoever calls it, not by the admin."
+
+[deploy_no_auth]
+rule = "SSDK024"
+function = "launch"
+bug = "Anyone can make the factory deploy code of their choice under its own address."
+
+[check_auth_accepts_all]
+rule = "SSDK010"
+function = "__check_auth"
+bug = "A custom account never verifies the signature, so anyone can act for it."
+
+[caller_chosen_token]
+rule = "none"
+function = "deposit"
+bug = "The caller names the token, so a worthless one is credited as if it were real."
+
+[wrapping_debit]
+rule = "SSDK005"
+function = "withdraw"
+bug = "The debit wraps around, so overdrawing gives an enormous balance."
+
+[overflowing_price]
+rule = "SSDK003"
+function = "buy"
+bug = "The price times the quantity overflows, so a huge purchase costs nothing."
+
+[truncated_debit]
+rule = "SSDK004"
+function = "redeem"
+bug = "The debit is cast to 64 bits, so redeeming 2^64 tokens takes none away."
+
+[shares_round_to_zero]
+rule = "none"
+function = "deposit"
+bug = "A deposit can round to zero shares, so an early depositor takes a later one's money."
+
+[overdraw_goes_negative]
+rule = "none"
+function = "withdraw"
+bug = "Nothing checks the balance before the debit, so it goes below zero."
+
+[self_transfer_mints]
+rule = "none"
+function = "transfer"
+bug = "Both balances are read before either is written, so a transfer to yourself creates tokens."
+
+[allowance_never_spent]
+rule = "none"
+function = "transfer_from"
+bug = "The allowance is checked but not lowered, so a spender uses it again and again."
+
+[voucher_replay]
+rule = "none"
+function = "claim"
+bug = "A voucher is never marked as used, so it pays out every time."
+
+[freeze_in_another_tier]
+rule = "SSDK002"
+function = "transfer"
+bug = "The freeze is written to persistent storage and read from temporary, so it never applies."
+
+[balance_in_temporary_storage]
+rule = "SSDK008"
+function = "write"
+bug = "Balances live in temporary storage, so they are deleted when they expire."
+
+[payout_over_everyone]
+rule = "SSDK006"
+function = "payout"
+bug = "Anyone can join, and the payout visits every member, so enough members make it impossible."
+also = "SSDK007"
+
+[guestbook_in_one_entry]
+rule = "SSDK023"
+function = "sign"
+bug = "Every note goes into one entry that anyone can fill, after which nobody can write."
+
+[coin_flip_from_timestamp]
+rule = "SSDK011"
+function = "flip"
+bug = "The coin flip is the ledger time, so a player only plays when they will win."
