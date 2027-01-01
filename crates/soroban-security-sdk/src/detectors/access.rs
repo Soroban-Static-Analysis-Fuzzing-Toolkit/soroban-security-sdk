@@ -13,7 +13,6 @@ use crate::model::flow::{name_has_word, LedgerWrite, TokenMove, BALANCE_WORDS};
 use crate::model::{Entrypoint, EntrypointFlow, Origin};
 use crate::rule::{DetectorMeta, Reference, RuleId};
 use crate::severity::{Confidence, Severity};
-use crate::syntax::{IntegerTy, ParamKind};
 
 const AUTHORIZATION_DOCS: Reference = Reference::new(
     "Stellar docs: Authorization",
@@ -526,15 +525,13 @@ impl Detector for UncheckedAmountSign {
             if flow.has_trusted_signer() {
                 continue;
             }
-            for param in &entrypoint.params {
-                if param.kind != ParamKind::Integer(IntegerTy::I128)
-                    || flow.sign_checked.contains(&param.name)
-                {
+            for param in &flow.amounts {
+                if flow.is_sign_checked(param) {
                     continue;
                 }
                 let reached = flow.writes.iter().find(|write| {
                     write.value.as_ref().is_some_and(|value| {
-                        value.params().any(|name| name == param.name)
+                        value.params().any(|name| name == param)
                             && (value.is_adjustment() || write.key.has_word(BALANCE_WORDS))
                     })
                 });
@@ -544,18 +541,18 @@ impl Detector for UncheckedAmountSign {
                 let mut report = sink
                     .report(format!(
                         "`{}` applies `{}` to `{}` without checking that it is positive",
-                        entrypoint.name, param.name, write.key.name
+                        entrypoint.name, param, write.key.name
                     ))
                     .primary(entrypoint.file, entrypoint.span)
                     .secondary(write.place.file, write.place.span)
-                    .label(format!("`{}` reaches the ledger here", param.name))
+                    .label(format!("`{}` reaches the ledger here", param))
                     .in_function(entrypoint.name.clone())
                     .note("A negative amount reverses the direction of the change.")
                     .help(format!(
                         "Reject the call when `{} <= 0` before using it.",
-                        param.name
+                        param
                     ))
-                    .involves(ParameterRole::Amount, param.name.clone());
+                    .involves(ParameterRole::Amount, param.clone());
                 for name in &write.key.params {
                     if flow.addresses.contains(name) {
                         report = report.involves(ParameterRole::Affected, name.clone());

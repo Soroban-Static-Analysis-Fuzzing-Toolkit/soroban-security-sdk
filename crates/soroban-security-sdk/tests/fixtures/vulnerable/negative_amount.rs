@@ -1,7 +1,14 @@
 //! A caller-supplied `i128` changes a balance with no check that it is positive.
 //! Expected: SSDK034 on every entrypoint.
 
-use soroban_sdk::{contractimpl, Address, Env};
+use soroban_sdk::{contractimpl, contracttype, Address, Env};
+
+#[contracttype]
+#[derive(Clone)]
+pub struct Request {
+    pub from: Address,
+    pub amount: i128,
+}
 
 #[contractimpl]
 impl C {
@@ -26,6 +33,12 @@ impl C {
             panic!("nothing to stake");
         }
         credit(&env, &from, amount);
+    }
+
+    /// The amount is a field of a struct.
+    pub fn deposit_request(env: Env, request: Request) {
+        request.from.require_auth();
+        credit(&env, &request.from, request.amount);
     }
 }
 

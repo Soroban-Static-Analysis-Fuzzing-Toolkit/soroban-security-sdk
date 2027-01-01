@@ -121,6 +121,11 @@ soroban-examples `token`. Both were false: when a helper returned one of two str
 the scanner kept the fields of the first and lost the link to the allowance. The case
 is now part of the test corpus.
 
+Extending SSDK034 to amounts inside a struct first reported `vote` in OpenZeppelin's
+`merkle-voting`. That was false too: a Merkle proof covers the whole struct, so the
+caller cannot choose a negative voting power. Data handed to a function whose name
+contains `verify` now counts as checked.
+
 ### Upgrades and deployments written for soroban-sdk 30
 
 Until now SSDK012, SSDK024 and SSDK033 only knew the names used before

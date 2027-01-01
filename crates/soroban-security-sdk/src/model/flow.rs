@@ -36,7 +36,7 @@ use crate::syntax::attrs::{attr_name, is_test};
 use crate::syntax::exprs::unwrap_refs;
 use crate::syntax::functions::{classify_type, params_of};
 use crate::syntax::paths::{canonical, last_segment};
-use crate::syntax::ParamKind;
+use crate::syntax::{IntegerTy, ParamKind};
 
 /// Expressions evaluated per entrypoint before the pass gives up.
 const MAX_STEPS: usize = 50_000;
@@ -329,6 +329,9 @@ pub struct EntrypointFlow {
     /// Addresses among the parameters that ledger keys are built from, including
     /// fields of a struct parameter: `from`, `request.from`.
     pub addresses: BTreeSet<String>,
+    /// `i128` parameters that reach a ledger write, including fields of a struct
+    /// parameter: `amount`, `request.amount`.
+    pub amounts: BTreeSet<String>,
     /// Address parameters compared with something the caller does not choose, or
     /// handed to code this pass cannot see.
     pub vetted: BTreeSet<String>,
@@ -376,6 +379,14 @@ impl EntrypointFlow {
     /// Whether any signer is trusted.
     pub fn has_trusted_signer(&self) -> bool {
         self.signers.iter().any(|signer| self.is_trusted(signer))
+    }
+
+    /// Whether a parameter, or the struct it is a field of, is known not to be
+    /// negative. See [`EntrypointFlow::sign_checked`].
+    pub fn is_sign_checked(&self, param: &str) -> bool {
+        self.sign_checked
+            .iter()
+            .any(|whole| is_part_of(param, whole))
     }
 
     /// The signer that is compared with a stored address the wrong way round.
@@ -576,42 +587,56 @@ impl<'a> Structs<'a> {
         }
     }
 
-    /// Whether following `fields` from a value of type `ty` ends at an `Address`.
+    /// What following `fields` from a value of type `ty` ends at, if it is known.
     ///
     /// A `Vec<T>` stands for its elements, because iterating it keeps the
     /// parameter's name. Two structs with one name must agree.
-    fn is_address(&self, ty: &syn::Type, fields: &[&str]) -> bool {
+    fn kind(&self, ty: &syn::Type, fields: &[&str]) -> Option<ParamKind> {
         let Some((first, rest)) = fields.split_first() else {
-            return classify_type(ty) == ParamKind::Address;
+            return Some(classify_type(ty));
         };
         let ty = match ty {
             syn::Type::Reference(inner) => &*inner.elem,
             other => other,
         };
         let syn::Type::Path(path) = ty else {
-            return false;
+            return None;
         };
-        let Some(segment) = path.path.segments.last() else {
-            return false;
-        };
+        let segment = path.path.segments.last()?;
         if segment.ident == "Vec" {
             let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-                return false;
+                return None;
             };
             return match arguments.args.first() {
-                Some(syn::GenericArgument::Type(element)) => self.is_address(element, fields),
-                _ => false,
+                Some(syn::GenericArgument::Type(element)) => self.kind(element, fields),
+                _ => None,
             };
         }
-        let Some(candidates) = self.by_name.get(&segment.ident.to_string()) else {
-            return false;
-        };
-        candidates.iter().all(|item| {
-            item.fields
-                .iter()
-                .find(|field| field.ident.as_ref().is_some_and(|name| name == first))
-                .is_some_and(|field| self.is_address(&field.ty, rest))
-        })
+        let mut kinds = self
+            .by_name
+            .get(&segment.ident.to_string())?
+            .iter()
+            .map(|item| {
+                let field = item
+                    .fields
+                    .iter()
+                    .find(|field| field.ident.as_ref().is_some_and(|name| name == first))?;
+                self.kind(&field.ty, rest)
+            });
+        let kind = kinds.next()??;
+        kinds.all(|other| other == Some(kind)).then_some(kind)
+    }
+
+    /// The type of `request.amount`, given the signature that declares `request`.
+    fn kind_of_path(&self, sig: &syn::Signature, path: &str) -> Option<ParamKind> {
+        let mut fields = path.split('.');
+        let root = fields.next()?;
+        let fields: Vec<&str> = fields.collect();
+        let position = params_of(sig).iter().position(|param| param.name == root)?;
+        match sig.inputs.iter().nth(position)? {
+            syn::FnArg::Typed(typed) => self.kind(&typed.ty, &fields),
+            syn::FnArg::Receiver(_) => None,
+        }
     }
 }
 
@@ -735,24 +760,23 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             .collect();
         evaluator.enter(index, None, arguments);
         let mut flow = evaluator.flow;
+        let is_kind = |path: &str, kind: ParamKind| {
+            package.structs.kind_of_path(function.sig, path) == Some(kind)
+        };
         flow.addresses = flow
             .writes
             .iter()
             .flat_map(|write| &write.key.params)
-            .filter(|path| {
-                let mut fields = path.split('.');
-                let root = fields.next().unwrap_or_default();
-                let fields: Vec<&str> = fields.collect();
-                params_of(function.sig)
-                    .iter()
-                    .position(|param| param.name == root)
-                    .and_then(|position| function.sig.inputs.iter().nth(position))
-                    .is_some_and(|input| match input {
-                        syn::FnArg::Typed(typed) => package.structs.is_address(&typed.ty, &fields),
-                        syn::FnArg::Receiver(_) => false,
-                    })
-            })
+            .filter(|path| is_kind(path, ParamKind::Address))
             .cloned()
+            .collect();
+        flow.amounts = flow
+            .writes
+            .iter()
+            .filter_map(|write| write.value.as_ref())
+            .flat_map(Value::params)
+            .filter(|path| is_kind(path, ParamKind::Integer(IntegerTy::I128)))
+            .map(str::to_string)
             .collect();
         flow
     }
@@ -1289,7 +1313,11 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
             Lookup::Missing => {}
         }
-        self.flow.verifies_proof |= name_has_word(&name, &["verify"]);
+        if name_has_word(&name, &["verify"]) {
+            self.flow.verifies_proof = true;
+            // `Distributor::verify(e, claim, proof)`: the caller cannot make up `claim`.
+            self.escape(&arguments);
+        }
         if let ("Some" | "Ok" | "Err", [inner]) = (name.as_str(), arguments.as_slice()) {
             return inner.clone();
         }
