@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Soroban findings file, version 1",
+  "type": "object",
+  "required": ["format", "version", "tool", "findings"],
+  "properties": {
+    "format": { "const": "soroban-findings" },
+    "version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": [
+        "fingerprint", "rule", "rule_name", "severity", "confidence", "message",
+        "file", "line", "contract", "function", "parameters", "involved"
+      ],
+      "properties": {
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "rule": { "type": "string", "minLength": 1 },
+        "rule_name": { "type": "string" },
+        "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+        "confidence": { "enum": ["low", "medium", "high"] },
+        "message": { "type": "string" },
+        "file": { "type": ["string", "null"] },
+        "line": { "type": ["integer", "null"], "minimum": 1 },
+        "contract": { "type": ["string", "null"] },
+        "function": { "type": ["string", "null"] },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" }
+            }
+          }
+        },
+        "involved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "parameter"],
+            "properties": {
+              "role": { "type": "string" },
+              "parameter": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

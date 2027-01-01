@@ -8,7 +8,7 @@
 use crate::category::Category;
 use crate::context::AnalysisContext;
 use crate::detector::Detector;
-use crate::finding::FindingSink;
+use crate::finding::{FindingSink, ParameterRole};
 use crate::model::flow::{name_has_word, LedgerWrite, TokenMove, BALANCE_WORDS};
 use crate::model::{Entrypoint, EntrypointFlow, Origin};
 use crate::rule::{DetectorMeta, Reference, RuleId};
@@ -150,7 +150,7 @@ pub(super) fn unapproved_token_move(flow: &EntrypointFlow) -> Option<&TokenMove>
 }
 
 /// The contract's own tokens go to an address the caller chose.
-fn pays_out(item: &TokenMove) -> bool {
+pub(super) fn pays_out(item: &TokenMove) -> bool {
     let own = |value: &Option<crate::model::Value>| {
         value
             .as_ref()
@@ -160,7 +160,7 @@ fn pays_out(item: &TokenMove) -> bool {
 }
 
 /// The parameter whose allowance to this contract is spent.
-fn spends_allowance(item: &TokenMove) -> Option<&str> {
+pub(super) fn spends_allowance(item: &TokenMove) -> Option<&str> {
     let by_contract = item
         .spender
         .as_ref()
@@ -230,6 +230,7 @@ impl Detector for WrongAddressAuthorized {
             .help(format!(
                 "Call `{victim}.require_auth()`, or check that `{victim}` approved `{signed}`."
             ))
+            .involves(ParameterRole::Affected, victim)
             .emit();
         }
     }
@@ -238,7 +239,7 @@ impl Detector for WrongAddressAuthorized {
 crate::declare_detector!(WrongAddressAuthorized);
 
 /// The unsigned address parameter that `write` takes something from.
-fn victim_of<'f>(
+pub(super) fn victim_of<'f>(
     entrypoint: &Entrypoint,
     flow: &EntrypointFlow,
     write: &'f LedgerWrite,
@@ -325,20 +326,24 @@ impl Detector for ReinitializableContract {
             if has_once_guard(flow) {
                 continue;
             }
-            sink.report(format!(
-                "`{}` stores `{}` with no check that the contract is already initialised",
-                entrypoint.name, write.key.name
-            ))
-            .primary(entrypoint.file, entrypoint.span)
-            .secondary(write.place.file, write.place.span)
-            .label("the previous value is replaced here")
-            .in_function(entrypoint.name.clone())
-            .note("Anyone can call it again after deployment and take over the contract.")
-            .help(
-                "Move the setup into `__constructor`, or reject the call when the key \
+            let mut report = sink
+                .report(format!(
+                    "`{}` stores `{}` with no check that the contract is already initialised",
+                    entrypoint.name, write.key.name
+                ))
+                .primary(entrypoint.file, entrypoint.span)
+                .secondary(write.place.file, write.place.span)
+                .label("the previous value is replaced here")
+                .in_function(entrypoint.name.clone())
+                .note("Anyone can call it again after deployment and take over the contract.")
+                .help(
+                    "Move the setup into `__constructor`, or reject the call when the key \
                  already exists.",
-            )
-            .emit();
+                );
+            for param in write.value.iter().flat_map(|value| value.params()) {
+                report = report.involves(ParameterRole::NewAdmin, param);
+            }
+            report.emit();
         }
     }
 }
@@ -505,20 +510,30 @@ impl Detector for UncheckedAmountSign {
                 let Some(write) = reached else {
                     continue;
                 };
-                sink.report(format!(
-                    "`{}` applies `{}` to `{}` without checking that it is positive",
-                    entrypoint.name, param.name, write.key.name
-                ))
-                .primary(entrypoint.file, entrypoint.span)
-                .secondary(write.place.file, write.place.span)
-                .label(format!("`{}` reaches the ledger here", param.name))
-                .in_function(entrypoint.name.clone())
-                .note("A negative amount reverses the direction of the change.")
-                .help(format!(
-                    "Reject the call when `{} <= 0` before using it.",
-                    param.name
-                ))
-                .emit();
+                let mut report = sink
+                    .report(format!(
+                        "`{}` applies `{}` to `{}` without checking that it is positive",
+                        entrypoint.name, param.name, write.key.name
+                    ))
+                    .primary(entrypoint.file, entrypoint.span)
+                    .secondary(write.place.file, write.place.span)
+                    .label(format!("`{}` reaches the ledger here", param.name))
+                    .in_function(entrypoint.name.clone())
+                    .note("A negative amount reverses the direction of the change.")
+                    .help(format!(
+                        "Reject the call when `{} <= 0` before using it.",
+                        param.name
+                    ))
+                    .involves(ParameterRole::Amount, param.name.clone());
+                for name in &write.key.params {
+                    if entrypoint
+                        .param(name)
+                        .is_some_and(|param| param.is_address())
+                    {
+                        report = report.involves(ParameterRole::Affected, name.clone());
+                    }
+                }
+                report.emit();
             }
         }
     }

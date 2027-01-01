@@ -16,6 +16,10 @@ versions; a rule's behaviour may change, and such changes are listed here.
   is never compared with a stored admin, owner or role.
 - **SSDK034** `unchecked-amount-sign`: a caller-supplied `i128` changes a balance
   with no check that it is positive.
+- `--format findings`: a versioned JSON file with each finding's contract, function,
+  parameters and their roles, and a fingerprint that does not change when lines
+  move. See `docs/finding-format.md`.
+- `FindingBuilder::involves` lets a detector name the parameters that matter.
 - `ContractModel::flows`: per-entrypoint value flow that follows arguments into
   helper functions (`model/flow.rs`).
 

@@ -16,7 +16,10 @@ pub use crate::config::{AnalysisConfig, CostModel, NetworkLimits, RuleConfig};
 pub use crate::context::AnalysisContext;
 pub use crate::declare_detector;
 pub use crate::detector::{Detector, DynDetector};
-pub use crate::finding::{Edit, Finding, FindingBuilder, FindingSink, Fix, Location};
+pub use crate::finding::{
+    Edit, Finding, FindingBuilder, FindingSink, Fix, Location, ParameterRole,
+};
+pub use crate::finding_format::to_findings_string;
 pub use crate::model::{AuthKind, Entrypoint, LoopBound, StorageAccess, StorageOp, StorageTier};
 pub use crate::registry::DetectorRegistry;
 pub use crate::rule::{DetectorMeta, Reference, RuleId};
