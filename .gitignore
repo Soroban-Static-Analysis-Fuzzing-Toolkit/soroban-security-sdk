@@ -1,6 +1,7 @@
 /target
 /tools/*/target
 /benchmarks/target
+/benchmarks/test_snapshots
 Cargo.lock.orig
 **/*.rs.bk
 .idea/
