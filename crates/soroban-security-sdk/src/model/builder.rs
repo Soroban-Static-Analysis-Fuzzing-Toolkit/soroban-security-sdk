@@ -1452,7 +1452,8 @@ fn receiver_chain_has(node: &syn::ExprMethodCall, name: &str) -> bool {
 fn is_upgrade_method(method: &str) -> bool {
     matches!(
         method,
-        "update_current_contract_wasm"
+        "update_current_contract"
+            | "update_current_contract_wasm"
             | "extend_current_contract_wasm_ttl"
             | "upload_contract_wasm"
             | "upload_wasm"
@@ -1460,6 +1461,7 @@ fn is_upgrade_method(method: &str) -> bool {
             | "create_contract"
             | "create_contract_with_constructor"
             | "deploy"
+            | "deploy_contract"
             | "deploy_v2"
             | "deploy_v2_with_constructor"
     )

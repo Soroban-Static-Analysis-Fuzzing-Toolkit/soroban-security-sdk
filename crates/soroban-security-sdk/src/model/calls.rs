@@ -78,7 +78,9 @@ impl UpgradeSite {
     pub fn replaces_current_contract(&self) -> bool {
         matches!(
             self.method.as_str(),
-            "update_current_contract_wasm" | "extend_current_contract_wasm_ttl"
+            "update_current_contract"
+                | "update_current_contract_wasm"
+                | "extend_current_contract_wasm_ttl"
         )
     }
 

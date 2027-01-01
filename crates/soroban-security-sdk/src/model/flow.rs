@@ -1125,7 +1125,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
 
         match method.as_str() {
-            "update_current_contract_wasm" => {
+            "update_current_contract" | "update_current_contract_wasm" => {
                 self.flow.upgrades.push(place);
                 return Value::default();
             }

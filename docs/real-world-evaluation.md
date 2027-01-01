@@ -36,12 +36,12 @@ the contracts "have not been tested or audited". A finding there may be a real b
 
 Findings on the default configuration (no `.wasm`, no baseline):
 
-| repository | v0.1.0 | v0.2.0 and now |
-|------------|-------:|----:|
-| soroban-examples | 379 | 52 |
-| stellar-contracts | 374 | 47 |
-| blend-contracts-v2 | 171 | 10 |
-| **total** | **924** | **109** |
+| repository | v0.1.0 | v0.2.0 | now |
+|------------|-------:|-------:|----:|
+| soroban-examples | 379 | 52 | 52 |
+| stellar-contracts | 374 | 47 | 49 |
+| blend-contracts-v2 | 171 | 10 | 10 |
+| **total** | **924** | **109** | **111** |
 
 At the same time, the number of entrypoints the scanner analyses rose from 247
 to 512 (see the trait-implementation fix below). So the drop in findings comes
@@ -68,7 +68,7 @@ fixed in the engine with a regression test:
 
 ### What remains
 
-The 109 remaining findings were reviewed by hand. None is a parser or model
+The 111 remaining findings were reviewed by hand. None is a parser or model
 error. Each is an accurate statement of what the rule checks. Whether it matters
 depends on intent, which a static analyser can't know.
 
@@ -80,6 +80,7 @@ depends on intent, which a static analyser can't know.
 | SSDK006 unbounded-loop-over-storage | 13 | Accurate. Loops over signer lists and topic lists that touch storage per iteration. Usually bounded by admin-controlled sizes. |
 | SSDK009 missing-ttl-extension | 10 | Accurate. Example contracts such as `liquidity_pool` write persistent state without ever extending its TTL. |
 | SSDK013 panic-on-caller-input | 9 | Accurate. E.g. `get_score` in OZ's lazy-upgrade example unwraps a read keyed by a caller-supplied address, so an unknown user aborts the call. Some are intended rejections of malformed input (`from_xdr(..).expect(..)` in a WebAuthn verifier). |
+| SSDK024 unauthorized-deploy | 2 | Accurate and deliberate: two OpenZeppelin example factories say they are permissionless. They only deploy code whose hash was fixed by the constructor, and the new address depends on the constructor arguments, so a stranger cannot take it with different ones. |
 | SSDK002 storage-tier-confusion | 2 | Accurate and deliberate: the `ttl` example writes one key to all three tiers to demonstrate them, and OZ's total-supply migration moves a key from instance to persistent. |
 
 Blend v2, the one production DeFi protocol in the corpus, gets 10 findings, all
@@ -89,7 +90,7 @@ doubles.
 ### Authorization rules added after v0.2.0
 
 SSDK027, SSDK030, SSDK033, SSDK034 and the token half of SSDK001 report nothing on
-this corpus, so the total is unchanged at 109. Their first version reported three
+this corpus. Their first version reported three
 findings. All three were reviewed by hand, all three were false, and each led to a
 narrower rule:
 
@@ -107,6 +108,16 @@ spender signing instead of the owner, a skipped allowance check (`transfer_from`
 (`transfer`, `burn`), a constructor turned into `init`, and a removed `require_auth`.
 This was a one-off check by the rules' author on code that was used to tune them, so
 it shows the rules work on real code, not how often they will.
+
+### Upgrades and deployments written for soroban-sdk 30
+
+Until now SSDK012, SSDK024 and SSDK033 only knew the names used before
+`soroban-sdk` 30, so upgrades and deployments in this corpus that use the new names
+were not checked. Recognising them added three findings, all in `stellar-contracts`.
+Two are the factories above. The third, a critical SSDK012 on the library helper
+`upgradeable::upgrade`, was wrong: no entrypoint in that package calls it, and its
+documentation tells callers to authorize. Both rules now only report code that an
+entrypoint can reach without authorization.
 
 The evaluation must run on a clean number: up to and including v0.2.0 the script
 reported 167 instead of 109 when its corpus was cloned under `target/`, because the

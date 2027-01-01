@@ -69,7 +69,8 @@ impl Detector for UnauthorizedUpgrade {
     .confidence(Confidence::High)
     .category(Category::Upgradeability)
     .description(
-        "`update_current_contract_wasm` replaces all of the contract's code, including \
+        "`update_current_contract` (`update_current_contract_wasm` before soroban-sdk 30) \
+         replaces all of the contract's code, including \
          its authorization logic. An upgrade path that is not gated on an admin \
          `require_auth` hands the contract to whoever calls it.",
     )
@@ -87,7 +88,7 @@ impl Detector for UnauthorizedUpgrade {
             }
             // An admin-authorized upgrade that takes the new hash as an argument is
             // the ordinary pattern, so only the missing check is reported.
-            if model.has_transitive_auth(&upgrade.site.function) {
+            if !model.is_exposed_without_auth(&upgrade.site.function) {
                 continue;
             }
             let mut builder = sink
@@ -155,7 +156,7 @@ impl Detector for UnauthorizedDeploy {
             }
             // The ordinary factory gates the deploy on an admin, exactly like an
             // upgrade; only the missing check is reported.
-            if model.has_transitive_auth(&site.site.function) {
+            if !model.is_exposed_without_auth(&site.site.function) {
                 continue;
             }
             let mut builder = sink

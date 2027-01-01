@@ -32,7 +32,7 @@ Together they hold over 500 entrypoints across about
 | repository | findings |
 |------------|---------:|
 | [stellar/soroban-examples](https://github.com/stellar/soroban-examples) | 52 |
-| [OpenZeppelin/stellar-contracts](https://github.com/OpenZeppelin/stellar-contracts) | 47 |
+| [OpenZeppelin/stellar-contracts](https://github.com/OpenZeppelin/stellar-contracts) | 49 |
 | [blend-capital/blend-contracts-v2](https://github.com/blend-capital/blend-contracts-v2) | 10 |
 
 Each remaining finding has been triaged by hand.
