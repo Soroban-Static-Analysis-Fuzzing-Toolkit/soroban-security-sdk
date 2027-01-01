@@ -48,6 +48,11 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ### Fixed
 
+- **SSDK012**, **SSDK024** and **SSDK033** recognise `update_current_contract` and
+  `deploy_contract`, the names `soroban-sdk` 30 introduced. Upgrades and deployments
+  written with them were not checked at all.
+- **SSDK012** and **SSDK024** no longer report a helper whose callers all authorize, or
+  library code that no entrypoint calls.
 - A repository cloned inside another project no longer takes its release profile
   from the outer workspace, which caused false SSDK003 and SSDK014 findings.
 - The weekly evaluation failed its findings budget without failing the job.

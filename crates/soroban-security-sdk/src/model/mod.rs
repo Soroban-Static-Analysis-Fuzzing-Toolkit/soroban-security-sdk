@@ -316,6 +316,15 @@ impl ContractModel {
         })
     }
 
+    /// Whether an entrypoint can run `function` with no authorization check anywhere
+    /// in the call. Library code that no entrypoint uses is not exposed.
+    pub fn is_exposed_without_auth(&self, function: &str) -> bool {
+        self.entrypoints().any(|entrypoint| {
+            self.has_transitive(&entrypoint.name, |name| name == function)
+                && !self.has_transitive_auth(&entrypoint.name)
+        })
+    }
+
     /// Whether `function` extends a TTL, directly or in a callee.
     pub fn has_transitive_ttl_extension(&self, function: &str) -> bool {
         self.has_transitive(function, |name| {

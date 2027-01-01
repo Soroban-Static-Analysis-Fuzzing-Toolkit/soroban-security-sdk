@@ -27,7 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Scan the corpus
-        # 109 findings at the time of writing; the headroom allows a new rule to
+        # 111 findings at the time of writing; the headroom allows a new rule to
         # land with a handful of hits without editing this file.
         env:
           MAX_FINDINGS: "125"

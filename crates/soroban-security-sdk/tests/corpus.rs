@@ -29,6 +29,11 @@ const FIXTURES: &[Fixture] = &[
         expected: &[],
     },
     Fixture {
+        name: "clean/upgradeable_sdk30.rs",
+        source: include_str!("fixtures/clean/upgradeable_sdk30.rs"),
+        expected: &[],
+    },
+    Fixture {
         name: "clean/upgradeable.rs",
         source: include_str!("fixtures/clean/upgradeable.rs"),
         expected: &[],
@@ -146,6 +151,11 @@ const FIXTURES: &[Fixture] = &[
         expected: &["SSDK011"],
     },
     Fixture {
+        name: "vulnerable/upgrade_sdk30.rs",
+        source: include_str!("fixtures/vulnerable/upgrade_sdk30.rs"),
+        expected: &["SSDK012", "SSDK024", "SSDK033"],
+    },
+    Fixture {
         name: "vulnerable/upgrade.rs",
         source: include_str!("fixtures/vulnerable/upgrade.rs"),
         expected: &["SSDK012"],
@@ -247,6 +257,15 @@ fn corpus_matches_expectations_exactly() {
 /// Rules expected on each entrypoint. An entrypoint that is not listed must have
 /// no findings, so a rule that fires on the wrong function fails too.
 const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
+    (
+        "vulnerable/upgrade_sdk30.rs",
+        &[
+            ("upgrade", "SSDK012"),
+            ("upgrade_as", "SSDK033"),
+            ("replace_code", "SSDK012"),
+            ("launch", "SSDK024"),
+        ],
+    ),
     (
         "vulnerable/audit_misses.rs",
         &[

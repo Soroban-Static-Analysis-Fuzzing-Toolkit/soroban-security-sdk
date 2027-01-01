@@ -202,7 +202,7 @@ Ledger timestamps and sequence numbers are known to whoever submits a transactio
 
 A contract upgrade is reachable without authorization.
 
-`update_current_contract_wasm` replaces all of the contract's code, including its authorization logic. An upgrade path that is not gated on an admin `require_auth` hands the contract to whoever calls it.
+`update_current_contract` (`update_current_contract_wasm` before soroban-sdk 30) replaces all of the contract's code, including its authorization logic. An upgrade path that is not gated on an admin `require_auth` hands the contract to whoever calls it.
 
 **Tags:** `upgrade`, `admin`, `auth`
 
