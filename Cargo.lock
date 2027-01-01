@@ -795,7 +795,7 @@ checksum = "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
 
 [[package]]
 name = "soroban-sec"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "boon",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "soroban-sec-fuzz"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pretty_assertions",
  "proptest",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "soroban-security-sdk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "inventory",
  "pretty_assertions",

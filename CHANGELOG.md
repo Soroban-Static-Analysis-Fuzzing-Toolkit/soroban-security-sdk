@@ -7,6 +7,11 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+Finds authorization bugs that 0.2.0 missed: the wrong person signing, anyone acting as
+admin, and initializers that run twice. Scans of existing code can report new findings.
+
 ### Added
 
 - **SSDK027** `wrong-address-authorized`: one address signs, another one pays.

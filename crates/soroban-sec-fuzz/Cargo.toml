@@ -2,6 +2,8 @@
 name = "soroban-sec-fuzz"
 description = "Deprecated, use Soroban-Fuzzer. Property-based invariant fuzzing harness for Soroban contracts: declare invariants, generate call sequences, and shrink failures to a minimal reproduction."
 version.workspace = true
+# Deprecated: kept in the repository for one release, never published to crates.io.
+publish = false
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
