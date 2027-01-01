@@ -1,7 +1,7 @@
 //! Loops and panicking expressions.
 //!
 //! Two Soroban-specific facts drive these detectors: every ledger access consumes
-//! one of the 200 read/write entries a transaction may declare, and an unbounded
+//! one of the 400 ledger entries a transaction may declare, and an unbounded
 //! loop that touches storage can exhaust that budget (or the instruction budget)
 //! at runtime with no way to recover. Separately, a panic aborts the whole
 //! transaction, so an `unwrap` on caller-controlled data is a denial-of-service

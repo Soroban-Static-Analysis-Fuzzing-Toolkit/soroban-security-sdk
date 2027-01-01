@@ -60,3 +60,19 @@ jobs:
       # the minimum toolchain break.
       - name: Check against the minimum supported Rust
         run: cargo check --workspace --all-targets --all-features --locked
+
+  limits:
+    name: network limits match soroban-sdk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/limits-check
+
+      - name: Compare with InvocationResourceLimits::mainnet()
+        working-directory: tools/limits-check
+        run: cargo test --locked

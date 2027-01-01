@@ -34,3 +34,18 @@ jobs:
         # `shell: bash` adds `-o pipefail`; without it `tee` hides a failed budget.
         shell: bash
         run: scripts/real-world-eval.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  limits:
+    name: network limits match the newest soroban-sdk
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Compare with the latest release
+        working-directory: tools/limits-check
+        run: |
+          cargo update
+          cargo test

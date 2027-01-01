@@ -1,4 +1,4 @@
-//! A literal loop that performs 500 ledger reads, far past the 200-read ceiling.
+//! A literal loop that performs 500 ledger reads, past the 400-entry footprint limit.
 //! Expected: SSDK007.
 
 use soroban_sdk::{contractimpl, Env};

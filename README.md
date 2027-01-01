@@ -12,7 +12,7 @@ per entrypoint, and a property-based fuzzing harness for declaring and checking
 invariants. Findings can be emitted as SARIF for GitHub code scanning.
 
 Soroban is not EVM. It forbids reentrancy, has no implicit sender, caps a
-transaction at 200 ledger reads and 200 writes, and meters CPU instructions and
+transaction at 400 ledger entries (200 of them written), and meters CPU instructions and
 contract memory on every call. The bugs that follow from those rules — a missing
 `require_auth`, the same ledger key read and written through different storage
 tiers, arithmetic that wraps because release overflow checks are off — are not

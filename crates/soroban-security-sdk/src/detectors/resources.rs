@@ -22,8 +22,8 @@ impl Detector for UnboundedLoopOverStorage {
     .confidence(Confidence::High)
     .category(Category::ResourceBudget)
     .description(
-        "Soroban caps a transaction at 200 ledger reads and 200 writes. A loop whose \
-         trip count is not statically known can exhaust that budget, aborting the \
+        "Soroban caps a transaction at 400 ledger entries, of which 200 may be written. \
+         A loop whose trip count is not statically known can exhaust that budget, aborting the \
          call after the caller has already paid for it.",
     )
     .tags(&["loop", "storage", "budget", "dos"])

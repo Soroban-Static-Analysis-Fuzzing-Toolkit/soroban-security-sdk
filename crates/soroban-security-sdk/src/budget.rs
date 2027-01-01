@@ -64,7 +64,7 @@ impl BudgetAxis {
         match self {
             BudgetAxis::Instructions => limits.max_instructions_per_tx,
             BudgetAxis::Memory => limits.max_memory_bytes,
-            BudgetAxis::ReadEntries => u64::from(limits.max_read_entries),
+            BudgetAxis::ReadEntries => u64::from(limits.max_footprint_entries),
             BudgetAxis::WriteEntries => u64::from(limits.max_write_entries),
         }
     }
@@ -671,9 +671,32 @@ impl Token {
         let entrypoint = report.entrypoint("spam").unwrap();
         let violation = entrypoint.violation(BudgetAxis::ReadEntries).unwrap();
         assert!(violation.certain);
-        assert_eq!(violation.limit, 200);
+        assert_eq!(violation.limit, 400);
         assert_eq!(violation.estimate.estimate, 500);
         assert!(!report.fits());
+    }
+
+    #[test]
+    fn live_entry_reads_are_held_to_the_footprint_not_the_disk_limit() {
+        let model = model_of(
+            r#"
+#[contractimpl]
+impl Token {
+    pub fn scan(env: Env) {
+        for i in 0..300 {
+            env.storage().persistent().get(&i);
+        }
+    }
+}
+"#,
+        );
+        let report = BudgetReport::estimate(
+            &model,
+            None,
+            NetworkLimits::mainnet(),
+            CostModel::conservative(),
+        );
+        assert!(report.fits(), "{:?}", report.violations());
     }
 
     #[test]
