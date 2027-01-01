@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for helping make Soroban contracts safer.
+Thanks for helping make Soroban contracts safer. Please follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 The project is deliberately structured so that the most valuable contribution — a
 new detector — is **one file plus one line**. Detectors are discovered through the
@@ -34,7 +35,9 @@ A step-by-step walkthrough lives in
 5. Regenerate the rule reference:
    `cargo run -p soroban-sec -- --list-rules --format markdown > docs/rules.md`.
    `tests/catalogue.rs` fails if it is stale, so a rule cannot ship undocumented.
-6. Run `cargo test --workspace`.
+6. If the rule covers a bug in [`benchmarks/`](benchmarks/README.md), run
+   `scripts/benchmark.py --write` and commit the new results.
+7. Run `cargo test --workspace`.
 
 ## Rule ids
 
