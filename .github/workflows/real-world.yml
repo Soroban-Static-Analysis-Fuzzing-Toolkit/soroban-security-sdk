@@ -1,6 +1,6 @@
 name: Real-world evaluation
 
-# Runs the analyser over audited Soroban codebases at pinned commits. A detector
+# Runs the analyser over outside Soroban codebases at pinned commits. A detector
 # change that floods real code with findings fails here before it ships; see
 # docs/real-world-evaluation.md.
 

@@ -20,9 +20,14 @@ caught by a general-purpose Rust linter. This project encodes them as detectors.
 
 ## Tested on real contracts
 
-Every change is checked against three audited Soroban codebases at pinned
+Every change is checked against three outside Soroban codebases at pinned
 commits: Stellar's official examples, OpenZeppelin's Stellar contracts and the
-Blend v2 lending protocol. Together they hold over 500 entrypoints across about
+Blend v2 lending protocol. OpenZeppelin and Blend publish audit reports
+([OpenZeppelin](https://github.com/OpenZeppelin/stellar-contracts/tree/ddc327e/audits),
+[Blend](https://github.com/blend-capital/blend-contracts-v2/tree/0bf9b74/audits));
+the examples are sample code that Stellar describes as
+[not tested or audited](https://github.com/stellar/soroban-examples/blob/03d42aa/README.md).
+Together they hold over 500 entrypoints across about
 120 contract crates.
 
 | repository | findings |
