@@ -203,7 +203,7 @@ impl Detector for WrongAddressAuthorized {
             let written = flow
                 .writes
                 .iter()
-                .filter_map(|write| Some((victim_of(entrypoint, flow, write)?, write.place)));
+                .filter_map(|write| Some((victim_of(flow, write)?, write.place)));
             let spent = flow.moves.iter().filter_map(|item| {
                 let victim = spends_allowance(item)?;
                 (!flow.is_signed_by(victim) && !is_linked(flow, victim))
@@ -239,11 +239,7 @@ impl Detector for WrongAddressAuthorized {
 crate::declare_detector!(WrongAddressAuthorized);
 
 /// The unsigned address parameter that `write` takes something from.
-pub(super) fn victim_of<'f>(
-    entrypoint: &Entrypoint,
-    flow: &EntrypointFlow,
-    write: &'f LedgerWrite,
-) -> Option<&'f str> {
+pub(super) fn victim_of<'f>(flow: &EntrypointFlow, write: &'f LedgerWrite) -> Option<&'f str> {
     let value = write.value.as_ref();
     let adjusted = value.is_some_and(|value| value.is_adjustment());
     let debited = value.is_some_and(|value| value.decreased && !value.increased);
@@ -258,12 +254,7 @@ pub(super) fn victim_of<'f>(
         .key
         .params
         .iter()
-        .find(|param| {
-            let is_address = entrypoint
-                .param(param)
-                .is_some_and(|param| param.is_address());
-            is_address && !flow.is_signed_by(param)
-        })
+        .find(|param| flow.addresses.contains(*param) && !flow.is_signed_by(param))
         .map(String::as_str)?;
     if write
         .key
@@ -526,10 +517,7 @@ impl Detector for UncheckedAmountSign {
                     ))
                     .involves(ParameterRole::Amount, param.name.clone());
                 for name in &write.key.params {
-                    if entrypoint
-                        .param(name)
-                        .is_some_and(|param| param.is_address())
-                    {
+                    if flow.addresses.contains(name) {
                         report = report.involves(ParameterRole::Affected, name.clone());
                     }
                 }

@@ -68,7 +68,7 @@ pub struct LedgerKey {
 impl LedgerKey {
     /// Whether the key is built from this parameter (or one of its fields).
     pub fn mentions(&self, param: &str) -> bool {
-        self.params.iter().any(|name| name == param)
+        self.params.iter().any(|name| is_part_of(param, name))
     }
 
     /// Whether one of the words in the key's name is in `words`.
@@ -78,6 +78,13 @@ impl LedgerKey {
     pub fn has_word(&self, words: &[&str]) -> bool {
         name_has_word(&self.name, words)
     }
+}
+
+/// Whether `param` is `whole` or a field of it: `request.user` is part of `request`.
+fn is_part_of(param: &str, whole: &str) -> bool {
+    param
+        .strip_prefix(whole)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// Whether one of the words in an identifier is in `words`.
@@ -111,8 +118,10 @@ pub struct Value {
     pub increased: bool,
     /// Struct fields set from a parameter, e.g. `admin` in `Config { admin }`.
     pub fields: BTreeSet<String>,
-    /// Elements of a tuple, array, `vec![]` or constructor, in order.
+    /// Elements of a tuple, array, `vec![]`, constructor or struct, in order.
     items: Vec<Value>,
+    /// Field names of `items`, when the value is a struct built in this package.
+    item_names: Vec<String>,
     /// Constructor the value was built with, e.g. `Balance`; names a ledger key.
     constructor: Option<String>,
     handle: Handle,
@@ -148,6 +157,10 @@ impl Value {
         self.decreased |= other.decreased;
         self.increased |= other.increased;
         self.fields.extend(other.fields.iter().cloned());
+        // Either of two structs: a field is no longer one known value.
+        if !other.origins.is_empty() {
+            self.item_names.clear();
+        }
     }
 
     fn join<'v>(values: impl IntoIterator<Item = &'v Value>) -> Self {
@@ -172,6 +185,28 @@ impl Value {
             Origin::Storage(key) => Some(key),
             _ => None,
         })
+    }
+
+    /// One field of a struct: `request.user` of a parameter, or the value the field
+    /// was given when the struct was built here.
+    fn field(&self, name: &str) -> Value {
+        if let Some(index) = self.item_names.iter().position(|item| item == name) {
+            if let Some(item) = self.items.get(index) {
+                return item.clone();
+            }
+        }
+        if let Some(param) = self.as_param() {
+            return Value::of(Origin::Param(format!("{param}.{name}")));
+        }
+        let mut whole = self.clone();
+        whole.forget_items();
+        whole
+    }
+
+    /// Stop telling the elements apart; `origins` still covers all of them.
+    fn forget_items(&mut self) {
+        self.items.clear();
+        self.item_names.clear();
     }
 
     /// The parameter this value is, when it is nothing else.
@@ -258,6 +293,9 @@ pub struct EntrypointFlow {
     pub moves: Vec<TokenMove>,
     /// Calls that replace the contract's code.
     pub upgrades: Vec<Place>,
+    /// Addresses among the parameters that ledger keys are built from, including
+    /// fields of a struct parameter: `from`, `request.from`.
+    pub addresses: BTreeSet<String>,
     /// Address parameters compared with something the caller does not choose, or
     /// handed to code this pass cannot see.
     pub vetted: BTreeSet<String>,
@@ -288,7 +326,7 @@ impl EntrypointFlow {
                 .iter()
                 .any(|origin| !matches!(origin, Origin::Param(_) | Origin::Constant(_)))
             || signer.address.params().any(|param| {
-                self.vetted.contains(param)
+                self.vetted.iter().any(|whole| is_part_of(param, whole))
                     || self.reads.iter().any(|key| {
                         // `has(Role(caller))` is a membership test; reading an
                         // entry that is then rewritten is ordinary bookkeeping.
@@ -308,7 +346,7 @@ impl EntrypointFlow {
     pub fn is_signed_by(&self, param: &str) -> bool {
         self.signers
             .iter()
-            .any(|signer| signer.address.params().any(|name| name == param))
+            .any(|signer| signer.address.params().any(|name| is_part_of(param, name)))
     }
 }
 
@@ -384,7 +422,17 @@ pub(crate) fn build(
             .or_default()
             .push(index);
     }
-    let package = Package { functions, by_name };
+    let mut structs = Structs::default();
+    for source in sources.iter() {
+        if !skip.contains(&source.id()) {
+            structs.collect(&source.syntax().items);
+        }
+    }
+    let package = Package {
+        functions,
+        by_name,
+        structs,
+    };
     package
         .functions
         .iter()
@@ -457,6 +505,70 @@ fn collect<'a>(
 struct Package<'a> {
     functions: Vec<Function<'a>>,
     by_name: HashMap<String, Vec<usize>>,
+    structs: Structs<'a>,
+}
+
+/// Field types of the structs in the package, by struct name.
+#[derive(Default)]
+struct Structs<'a> {
+    by_name: HashMap<String, Vec<&'a syn::ItemStruct>>,
+}
+
+impl<'a> Structs<'a> {
+    fn collect(&mut self, items: &'a [syn::Item]) {
+        for item in items {
+            match item {
+                syn::Item::Struct(item) => {
+                    let known = self.by_name.entry(item.ident.to_string()).or_default();
+                    known.push(item);
+                }
+                syn::Item::Mod(module) => {
+                    if let Some((_, nested)) = &module.content {
+                        self.collect(nested);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether following `fields` from a value of type `ty` ends at an `Address`.
+    ///
+    /// A `Vec<T>` stands for its elements, because iterating it keeps the
+    /// parameter's name. Two structs with one name must agree.
+    fn is_address(&self, ty: &syn::Type, fields: &[&str]) -> bool {
+        let Some((first, rest)) = fields.split_first() else {
+            return classify_type(ty) == ParamKind::Address;
+        };
+        let ty = match ty {
+            syn::Type::Reference(inner) => &*inner.elem,
+            other => other,
+        };
+        let syn::Type::Path(path) = ty else {
+            return false;
+        };
+        let Some(segment) = path.path.segments.last() else {
+            return false;
+        };
+        if segment.ident == "Vec" {
+            let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+                return false;
+            };
+            return match arguments.args.first() {
+                Some(syn::GenericArgument::Type(element)) => self.is_address(element, fields),
+                _ => false,
+            };
+        }
+        let Some(candidates) = self.by_name.get(&segment.ident.to_string()) else {
+            return false;
+        };
+        candidates.iter().all(|item| {
+            item.fields
+                .iter()
+                .find(|field| field.ident.as_ref().is_some_and(|name| name == first))
+                .is_some_and(|field| self.is_address(&field.ty, rest))
+        })
+    }
 }
 
 /// Result of looking a call up in the package.
@@ -571,7 +683,27 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             })
             .collect();
         evaluator.enter(index, None, arguments);
-        evaluator.flow
+        let mut flow = evaluator.flow;
+        flow.addresses = flow
+            .writes
+            .iter()
+            .flat_map(|write| &write.key.params)
+            .filter(|path| {
+                let mut fields = path.split('.');
+                let root = fields.next().unwrap_or_default();
+                let fields: Vec<&str> = fields.collect();
+                params_of(function.sig)
+                    .iter()
+                    .position(|param| param.name == root)
+                    .and_then(|position| function.sig.inputs.iter().nth(position))
+                    .is_some_and(|input| match input {
+                        syn::FnArg::Typed(typed) => package.structs.is_address(&typed.ty, &fields),
+                        syn::FnArg::Receiver(_) => false,
+                    })
+            })
+            .cloned()
+            .collect();
+        flow
     }
 
     /// Evaluate a function body with its parameters bound to `arguments`.
@@ -801,6 +933,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     constructor: last_segment(&expr.path).map(ToString::to_string),
                     ..Value::default()
                 };
+                let mut names = Vec::new();
                 for field in &expr.fields {
                     let inner = self.eval(&field.expr);
                     if inner.params().next().is_some() {
@@ -810,10 +943,15 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     }
                     value.absorb(&inner);
                     value.items.push(inner);
+                    names.push(match &field.member {
+                        syn::Member::Named(name) => name.to_string(),
+                        syn::Member::Unnamed(index) => index.index.to_string(),
+                    });
                 }
                 if let Some(rest) = &expr.rest {
                     value.absorb(&self.eval(rest));
                 }
+                value.item_names = names;
                 value
             }
             Expr::Tuple(tuple) => self.sequence(tuple.elems.iter()),
@@ -848,18 +986,21 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn field(&mut self, field: &syn::ExprField) -> Value {
-        let mut value = self.eval(&field.base);
+        let value = self.eval(&field.base);
         if let syn::Member::Unnamed(index) = &field.member {
             if let Some(item) = value.items.get(index.index as usize) {
                 return item.clone();
             }
         }
         // `request.user` and `request.to` are different inputs.
-        if let (Some(param), syn::Member::Named(name)) = (value.as_param(), &field.member) {
-            return Value::of(Origin::Param(format!("{param}.{name}")));
+        match &field.member {
+            syn::Member::Named(name) => value.field(&name.to_string()),
+            syn::Member::Unnamed(_) => {
+                let mut whole = value;
+                whole.forget_items();
+                whole
+            }
         }
-        value.items.clear();
-        value
     }
 
     fn assign(&mut self, target: &Expr, value: Value) {
@@ -874,6 +1015,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let slot = frame.locals.entry(name).or_default();
                 if conditional {
                     slot.absorb(&value);
+                    slot.forget_items();
                 } else {
                     *slot = value;
                 }
@@ -895,6 +1037,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                         let frame = self.frame();
                         let slot = frame.locals.entry(name.to_string()).or_default();
                         slot.absorb(&changed);
+                        slot.forget_items();
                     }
                 }
             }
@@ -925,7 +1068,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             _ => {}
         }
         let mut value = Value::join([&left, &right]);
-        value.items.clear();
+        value.forget_items();
         value
     }
 
@@ -1352,12 +1495,9 @@ fn bind(pat: &Pat, value: &Value, locals: &mut HashMap<String, Value>) {
         }
         Pat::Struct(item) => {
             for field in &item.fields {
-                // Destructuring a parameter names its fields, like `param.field`.
-                let part = match (value.as_param(), &field.member) {
-                    (Some(param), syn::Member::Named(name)) => {
-                        Value::of(Origin::Param(format!("{param}.{name}")))
-                    }
-                    _ => value.clone(),
+                let part = match &field.member {
+                    syn::Member::Named(name) => value.field(&name.to_string()),
+                    syn::Member::Unnamed(_) => value.clone(),
                 };
                 bind(&field.pat, &part, locals);
             }

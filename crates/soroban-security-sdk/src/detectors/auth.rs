@@ -83,7 +83,7 @@ impl Detector for MissingRequireAuth {
                 let owner = flow
                     .writes
                     .iter()
-                    .find_map(|write| victim_of(entrypoint, flow, write))
+                    .find_map(|write| victim_of(flow, write))
                     .or_else(|| flow.moves.iter().find_map(spends_allowance));
                 if let Some(owner) = owner {
                     report = report.involves(ParameterRole::Affected, owner);
