@@ -4,18 +4,70 @@
 [![Real-world evaluation](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk/actions/workflows/real-world.yml/badge.svg)](docs/real-world-evaluation.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-An open-source security toolkit for [Soroban](https://developers.stellar.org/docs/build/smart-contracts/overview) smart
-contracts: a detector engine for the vulnerability classes that are specific to
-Soroban, a typed model of a contract derived from its Rust source, and a
-resource-budget estimator that bounds instruction, memory and ledger-entry usage
-per entrypoint. Findings can be emitted as SARIF for GitHub code scanning.
+**soroban-sec reads the Rust source of a [Soroban](https://developers.stellar.org/docs/build/smart-contracts/overview)
+smart contract and points to security bugs, above all missing or wrong authorization.**
 
-Soroban is not EVM. It forbids reentrancy, has no implicit sender, caps a
-transaction at 400 ledger entries (200 of them written), and meters CPU instructions and
-contract memory on every call. The bugs that follow from those rules — a missing
-`require_auth`, the same ledger key read and written through different storage
-tiers, arithmetic that wraps because release overflow checks are off — are not
-caught by a general-purpose Rust linter. This project encodes them as detectors.
+This `pause` function asks for a signature, but never checks that the signer is the admin:
+
+```rust
+pub fn pause(env: Env, caller: Address) {
+    caller.require_auth();
+    env.storage().instance().set(&DataKey::Paused, &true);
+}
+```
+
+```console
+$ soroban-sec benchmarks/cases/pause_any_caller/vulnerable.rs
+soroban-sec: 1 finding(s): 1 critical
+
+CRIT  SSDK033  vulnerable.rs:19:12 in `pause`
+    `pause` writes `Paused`, but `caller` is never compared with a stored admin, owner or role (unverified-privileged-caller: access-control, confidence medium)
+    note: The caller chooses `caller`, so a stranger can pass their own address and sign for it.
+    help: Load the admin from storage and call `require_auth` on it, or compare the signer with it first.
+```
+
+Install it with Rust 1.88 or newer:
+
+```bash
+cargo install --locked --git https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk soroban-sec
+```
+
+## Find → Prove → Check the build
+
+A warning is only a claim. Three tools take it from there:
+
+| step | tool | what it does |
+|------|------|--------------|
+| **Find** | soroban-sec (this repository) | Scans the Rust source and names the function and the bug. |
+| **Prove** | [Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer) | Runs the contract with generated calls and shrinks a failure to the shortest call sequence that causes it. |
+| **Check the build** | [Soroban-Static-Core](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Static-Core) | Inspects the compiled Wasm you are about to deploy. |
+
+They are separate tools today: you write the fuzz target for a finding yourself. The
+[findings file](docs/finding-format.md) is the first step towards connecting them.
+
+## Other tools
+
+Other scanners for Soroban exist, and running more than one is a good idea:
+
+- [Scout](https://github.com/CoinFabrik/scout-audit) by CoinFabrik, which is listed in the
+  [Stellar docs](https://developers.stellar.org/docs/tools/developer-tools/security-tools).
+  It works inside the Rust compiler, so the project must compile first. It also has a VS Code
+  extension.
+- [Sanctifier](https://github.com/HyperSafeD/Sanctifier), which adds on-chain runtime guards
+  and a web dashboard.
+- [Soroban Security Scanner](https://github.com/StellarFoundry/soroban-security-scanner),
+  a source scanner with a larger rule list than this one.
+
+What this project focuses on:
+
+- **Who signs, and for whom.** It follows addresses and amounts from each entrypoint into
+  helper functions, to report a signature from the wrong person and not only a missing one.
+- **Published misses.** [The benchmark](benchmarks/RESULTS.md) lists the bugs it does not
+  catch and its false alarms, next to attack tests that prove each bug.
+- **No build needed.** It reads source files, so the contract does not have to compile.
+
+We have not run the other tools on our benchmark, so we make no claim about which one
+finds more. A clean report from any of them does not replace an audit.
 
 ## Tested on real contracts
 
@@ -69,12 +121,8 @@ ids, unused suppressions) and the per-entrypoint budget estimates.
 
 ## Command line
 
-Build the CLI from source, or download a prebuilt binary from the
-[releases page](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk/releases):
-
-```bash
-cargo install --git https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk soroban-sec
-```
+Prebuilt binaries are on the
+[releases page](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk/releases).
 
 ```bash
 soroban-sec path/to/contract                       # human-readable report
@@ -229,7 +277,7 @@ scanning, so findings appear inline on the pull request:
 - uses: Soroban-Static-Analysis-Fuzzing-Toolkit/soroban-security-sdk@main
   with:
     path: contracts/token
-    wasm: target/wasm32-unknown-unknown/release/token.wasm
+    wasm: target/wasm32v1-none/release/token.wasm
     fail-on: high
 ```
 
@@ -261,7 +309,8 @@ that does not compile would deny service to the tool's own users.
 
 CI runs `cargo fmt --check`, `clippy -D warnings`, the full test matrix,
 `rustdoc -D warnings` and a build against the declared minimum Rust (1.88) on
-every pull request — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+every pull request — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
