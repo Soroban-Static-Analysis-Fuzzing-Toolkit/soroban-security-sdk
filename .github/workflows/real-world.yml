@@ -31,4 +31,6 @@ jobs:
         # land with a handful of hits without editing this file.
         env:
           MAX_FINDINGS: "125"
+        # `shell: bash` adds `-o pipefail`; without it `tee` hides a failed budget.
+        shell: bash
         run: scripts/real-world-eval.sh | tee -a "$GITHUB_STEP_SUMMARY"
