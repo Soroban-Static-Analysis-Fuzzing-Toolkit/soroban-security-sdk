@@ -1,0 +1,20 @@
+# Compares the scanner's network limits with the ones shipped in `soroban-sdk`.
+#
+# Kept out of the main workspace because `soroban-sdk` needs a newer Rust than the
+# scanner supports.
+[package]
+name = "limits-check"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+path = "lib.rs"
+
+[dev-dependencies]
+soroban-security-sdk = { path = "../../crates/soroban-security-sdk" }
+# No upper bound: the weekly workflow runs `cargo update` to test the newest release.
+soroban-sdk = { version = ">=30", features = ["testutils"] }
+soroban-env-host = ">=30"

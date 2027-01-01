@@ -15,7 +15,7 @@
 //! SSDK003 = "high"
 //!
 //! [limits]
-//! max_read_entries = 200
+//! max_footprint_entries = 400
 //!
 //! [estimator]
 //! assumed_loop_iterations = 100
@@ -80,7 +80,9 @@ impl RuleConfig {
 
 /// Resource ceilings a contract call must fit inside.
 ///
-/// The defaults match Stellar mainnet settings observed in the Protocol 27 era.
+/// The defaults are the mainnet settings of 3 December 2026 (Protocol 30), from
+/// <https://developers.stellar.org/docs/networks/resource-limits-fees>.
+/// `tools/limits-check` compares them with the values in `soroban-sdk`.
 /// Validators can and do change these, so confirm with
 /// `stellar network settings --network mainnet` before treating a budget finding
 /// as a hard failure, or override the values here.
@@ -91,11 +93,18 @@ pub struct NetworkLimits {
     pub max_instructions_per_tx: u64,
     /// Maximum contract memory per transaction, in bytes.
     pub max_memory_bytes: u64,
-    /// Maximum ledger entries read per transaction.
+    /// Maximum ledger entries in the footprint, read or written, per transaction.
+    ///
+    /// This is the ceiling for contract storage reads: live contract entries are
+    /// read from memory and do not count against [`Self::max_read_entries`].
+    pub max_footprint_entries: u32,
+    /// Maximum ledger entries read from disk per transaction: restored contract
+    /// entries and classic entries. The source does not show which reads those
+    /// are, so the estimator does not compare against it.
     pub max_read_entries: u32,
     /// Maximum ledger entries written per transaction.
     pub max_write_entries: u32,
-    /// Maximum bytes read from the ledger per transaction.
+    /// Maximum bytes read from disk per transaction.
     pub max_read_bytes: u32,
     /// Maximum bytes written to the ledger per transaction.
     pub max_write_bytes: u32,
@@ -103,23 +112,25 @@ pub struct NetworkLimits {
     pub max_entry_size_bytes: u32,
     /// Maximum size of a serialized ledger key, in bytes.
     pub max_ledger_key_bytes: u32,
-    /// Maximum size of the events a contract call may emit, in bytes.
+    /// Maximum size of the events and return value of a transaction, in bytes.
     pub max_event_bytes: u32,
 }
 
 impl NetworkLimits {
-    /// Mainnet-era defaults. See the type documentation for caveats.
+    /// Mainnet settings of 3 December 2026. See the type documentation for the
+    /// source and caveats.
     pub const fn mainnet() -> Self {
         NetworkLimits {
-            max_instructions_per_tx: 100_000_000,
+            max_instructions_per_tx: 400_000_000,
             max_memory_bytes: 40 * 1024 * 1024,
+            max_footprint_entries: 400,
             max_read_entries: 200,
             max_write_entries: 200,
             max_read_bytes: 200_000,
-            max_write_bytes: 132_000,
+            max_write_bytes: 132_096,
             max_entry_size_bytes: 65_536,
             max_ledger_key_bytes: 250,
-            max_event_bytes: 8_192,
+            max_event_bytes: 16_384,
         }
     }
 
@@ -129,6 +140,7 @@ impl NetworkLimits {
         NetworkLimits {
             max_instructions_per_tx: u64::MAX,
             max_memory_bytes: u64::MAX,
+            max_footprint_entries: u32::MAX,
             max_read_entries: u32::MAX,
             max_write_entries: u32::MAX,
             max_read_bytes: u32::MAX,
@@ -292,7 +304,8 @@ mod tests {
         let limits = NetworkLimits::default();
         assert_eq!(limits.max_read_entries, 200);
         assert_eq!(limits.max_write_entries, 200);
-        assert_eq!(limits.max_instructions_per_tx, 100_000_000);
+        assert_eq!(limits.max_footprint_entries, 400);
+        assert_eq!(limits.max_instructions_per_tx, 400_000_000);
     }
 
     #[test]

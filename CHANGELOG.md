@@ -26,6 +26,12 @@ versions; a rule's behaviour may change, and such changes are listed here.
   with no authorization, even when it writes no storage.
 - **SSDK001** no longer reports an initializer that is guarded against running
   twice.
+- `NetworkLimits` holds the mainnet settings of 3 December 2026: 400,000,000 CPU
+  instructions (was 100,000,000), 16,384 event bytes (was 8,192), 132,096 written
+  bytes (was 132,000) and a new `max_footprint_entries` of 400.
+- **SSDK007** holds storage reads to `max_footprint_entries` instead of
+  `max_read_entries`, which only covers entries read from disk. If you lowered
+  `max_read_entries` in `.soroban-sec.toml`, set `max_footprint_entries` instead.
 - `ContractModel::auth_targets` matches helpers by the argument they receive, not
   by the name of their parameter.
 
