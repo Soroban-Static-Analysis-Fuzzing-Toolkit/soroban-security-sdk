@@ -32,40 +32,60 @@ outputs:
   sarif-file:
     description: "Path of the written SARIF report."
     value: ${{ steps.analyze.outputs.sarif-file }}
+  exit-code:
+    description: "0: nothing at or above `fail-on`. 1: findings at or above it. 2: the scan failed and wrote no report."
+    value: ${{ steps.analyze.outputs.exit-code }}
 
+# Inputs reach the scripts through `env:` only. Writing `${{ inputs.x }}` inside a
+# script would run whatever shell code the input contains.
 runs:
   using: "composite"
   steps:
     - name: Build soroban-sec
       shell: bash
       working-directory: ${{ github.action_path }}
-      run: cargo build --release -p soroban-sec
+      run: cargo build --release --locked -p soroban-sec
 
     - name: Analyse
       id: analyze
       shell: bash
       working-directory: ${{ github.workspace }}
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_WASM: ${{ inputs.wasm }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
       run: |
-        set -uo pipefail
-        scanner="${{ github.action_path }}/target/release/soroban-sec"
-        args=( "${{ inputs.path }}" --format sarif -o "${{ inputs.sarif-file }}" )
-        if [ -n "${{ inputs.wasm }}" ]; then
-          args+=( --wasm "${{ inputs.wasm }}" )
+        # A line break would add extra lines, and so extra outputs, to GITHUB_OUTPUT.
+        if [[ "$INPUT_SARIF_FILE" == *[$'\r\n']* ]]; then
+          echo "::error::sarif-file must not contain a line break"
+          exit 2
         fi
-        if [ -n "${{ inputs.fail-on }}" ] && [ "${{ inputs.fail-on }}" != "none" ]; then
-          args+=( --fail-on "${{ inputs.fail-on }}" )
+        args=( --format sarif "--output=$INPUT_SARIF_FILE" )
+        if [ -n "$INPUT_WASM" ]; then
+          args+=( "--wasm=$INPUT_WASM" )
         fi
-        "$scanner" "${args[@]}"
-        echo "exit-code=$?" >> "$GITHUB_OUTPUT"
-        echo "sarif-file=${{ inputs.sarif-file }}" >> "$GITHUB_OUTPUT"
+        if [ -n "$INPUT_FAIL_ON" ] && [ "$INPUT_FAIL_ON" != "none" ]; then
+          args+=( "--fail-on=$INPUT_FAIL_ON" )
+        fi
+        # `shell: bash` runs with -e, so a plain call would stop here on findings.
+        code=0
+        "$GITHUB_ACTION_PATH/target/release/soroban-sec" "${args[@]}" -- "$INPUT_PATH" || code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" -le 1 ]; then
+          echo "sarif-file=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
+        fi
 
     - name: Upload SARIF
-      if: ${{ always() && inputs.upload-sarif == 'true' }}
-      uses: github/codeql-action/upload-sarif@v3
+      if: ${{ inputs.upload-sarif == 'true' && steps.analyze.outputs.sarif-file != '' }}
+      uses: github/codeql-action/upload-sarif@v4
       with:
-        sarif_file: ${{ inputs.sarif-file }}
+        sarif_file: ${{ steps.analyze.outputs.sarif-file }}
 
+    # Runs even if the upload failed, so that findings are never hidden by it.
     - name: Enforce severity threshold
-      if: ${{ steps.analyze.outputs.exit-code != '0' }}
+      if: ${{ always() && steps.analyze.outputs.exit-code != '' && steps.analyze.outputs.exit-code != '0' }}
       shell: bash
-      run: exit ${{ steps.analyze.outputs.exit-code }}
+      env:
+        EXIT_CODE: ${{ steps.analyze.outputs.exit-code }}
+      run: exit "$EXIT_CODE"

@@ -76,3 +76,55 @@ jobs:
       - name: Compare with InvocationResourceLimits::mainnet()
         working-directory: tools/limits-check
         run: cargo test --locked
+
+  action:
+    name: GitHub Action reports findings and sets its outputs
+    runs-on: ubuntu-latest
+    env:
+      FIXTURES: crates/soroban-security-sdk/tests/fixtures
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Uploads are off: these findings are planted and must not become alerts.
+      - name: Scan a vulnerable contract
+        id: vulnerable
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ env.FIXTURES }}/vulnerable/missing_auth.rs
+          sarif-file: vulnerable.sarif
+          upload-sarif: "false"
+
+      - name: Scan a clean contract
+        id: clean
+        uses: ./
+        with:
+          path: ${{ env.FIXTURES }}/clean/token.rs
+          sarif-file: clean.sarif
+          upload-sarif: "false"
+
+      - name: Scan a path that contains shell code
+        id: injection
+        continue-on-error: true
+        uses: ./
+        with:
+          path: '$(touch injected)'
+          upload-sarif: "false"
+
+      - name: Check the outcomes and outputs
+        env:
+          VULNERABLE: ${{ steps.vulnerable.outcome }} ${{ steps.vulnerable.outputs.exit-code }} ${{ steps.vulnerable.outputs.sarif-file }}
+          CLEAN: ${{ steps.clean.outcome }} ${{ steps.clean.outputs.exit-code }} ${{ steps.clean.outputs.sarif-file }}
+          INJECTION: ${{ steps.injection.outcome }} ${{ steps.injection.outputs.exit-code }} ${{ steps.injection.outputs.sarif-file }}
+        run: |
+          set -x
+          [ "$VULNERABLE" = "failure 1 vulnerable.sarif" ]
+          [ "$CLEAN" = "success 0 clean.sarif" ]
+          [ "$INJECTION" = "failure 2 " ]
+          [ ! -e injected ]
+          jq -e '[.runs[].results[].ruleId] | index("SSDK001") != null' vulnerable.sarif
+          jq -e '[.runs[].results[]] | length == 0' clean.sarif

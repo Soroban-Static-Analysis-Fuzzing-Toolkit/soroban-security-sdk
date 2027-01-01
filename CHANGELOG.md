@@ -40,6 +40,11 @@ versions; a rule's behaviour may change, and such changes are listed here.
 - A repository cloned inside another project no longer takes its release profile
   from the outer workspace, which caused false SSDK003 and SSDK014 findings.
 - The weekly evaluation failed its findings budget without failing the job.
+- The GitHub Action stopped before writing its outputs when it found something, so
+  `sarif-file` was empty. It now always sets `sarif-file` and a new `exit-code`.
+- The GitHub Action pasted its inputs into a shell script, which let an input run
+  shell code. Inputs are now passed through the environment.
+- The GitHub Action uploads with `github/codeql-action@v4`.
 
 ## [0.2.0] - 2026-10-29
 
