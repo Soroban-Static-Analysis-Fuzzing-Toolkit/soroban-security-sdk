@@ -6,6 +6,9 @@ use soroban_sdk::{contractimpl, Address, Env};
 impl Token {
     pub fn deposit(env: Env, caller: Address, amount: i128) {
         caller.require_auth();
+        if amount <= 0 {
+            panic!("amount must be positive");
+        }
         let total: i128 = env.storage().persistent().get(&DataKey::Total).unwrap_or(0);
         let next = total + amount;
         env.storage().persistent().set(&DataKey::Total, &next);

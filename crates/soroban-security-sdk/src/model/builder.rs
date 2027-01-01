@@ -39,7 +39,9 @@ pub(crate) fn build(sources: &SourceMap, include_tests: bool) -> ContractModel {
         builder.begin_file(source.id(), test_files.contains(&source.id()));
         builder.visit_file(source.syntax());
     }
-    builder.finish()
+    let mut model = builder.finish();
+    model.flows = super::flow::build(sources, &test_files, include_tests);
+    model
 }
 
 /// Enclosing `impl` block context.

@@ -27,7 +27,12 @@
 //! | `SSDK022` | `wasm-start-function` | best-practice |
 //! | `SSDK023` | `unbounded-entry-growth` | storage |
 //! | `SSDK024` | `unauthorized-deploy` | upgradeability |
+//! | `SSDK027` | `wrong-address-authorized` | auth |
+//! | `SSDK030` | `reinitializable-contract` | access-control |
+//! | `SSDK033` | `unverified-privileged-caller` | access-control |
+//! | `SSDK034` | `unchecked-amount-sign` | arithmetic |
 
+mod access;
 mod arithmetic;
 mod auth;
 mod misc;
@@ -35,6 +40,10 @@ mod resources;
 mod storage;
 mod wasm;
 
+pub use access::{
+    ReinitializableContract, UncheckedAmountSign, UnverifiedPrivilegedCaller,
+    WrongAddressAuthorized,
+};
 pub use arithmetic::{
     LossyCast, OverflowChecksDisabled, UncheckedTokenArithmetic, WrappingArithmetic,
 };

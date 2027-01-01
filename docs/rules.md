@@ -1,6 +1,6 @@
 # Rule catalogue
 
-soroban-sec ships 19 rules. This file is generated from detector metadata.
+soroban-sec ships 23 rules. This file is generated from detector metadata.
 Regenerate it with `cargo run -p soroban-sec -- --list-rules --format markdown > docs/rules.md`.
 
 | id | rule | severity | confidence | category | default |
@@ -24,6 +24,10 @@ Regenerate it with `cargo run -p soroban-sec -- --list-rules --format markdown >
 | `SSDK022` | `wasm-start-function` | medium | high | best-practice | on |
 | `SSDK023` | `unbounded-entry-growth` | high | medium | storage | on |
 | `SSDK024` | `unauthorized-deploy` | high | high | upgradeability | on |
+| `SSDK027` | `wrong-address-authorized` | critical | medium | auth | on |
+| `SSDK030` | `reinitializable-contract` | critical | medium | access-control | on |
+| `SSDK033` | `unverified-privileged-caller` | critical | medium | access-control | on |
+| `SSDK034` | `unchecked-amount-sign` | high | medium | arithmetic | on |
 
 ## SSDK001 - `missing-require-auth`
 
@@ -33,7 +37,7 @@ Regenerate it with `cargo run -p soroban-sec -- --list-rules --format markdown >
 
 A state-changing entrypoint never authorizes a caller.
 
-Soroban does not expose a caller identity the way most chains do; a contract must ask the host to authorize an `Address` explicitly. An entrypoint that writes to storage but never calls `require_auth` (directly or through a helper) is therefore callable by anyone.
+Soroban does not expose a caller identity the way most chains do; a contract must ask the host to authorize an `Address` explicitly. An entrypoint that writes to storage but never calls `require_auth` (directly or through a helper) is therefore callable by anyone. Sending the contract's own tokens to an address the caller chose counts as a state change even when nothing is written to storage. An initializer that can only run once is not reported.
 
 **Tags:** `auth`, `require-auth`, `authorization`
 
@@ -312,3 +316,63 @@ Deploying a contract installs new code and, in the factory pattern, makes the ca
 
 **References:**
 - [Stellar docs: Deploying contracts](https://developers.stellar.org/docs/learn/encyclopedia/contract-development/)
+
+## SSDK027 - `wrong-address-authorized`
+
+- **Severity:** critical
+- **Confidence:** medium
+- **Category:** auth
+
+The address that loses value or data is not the one that signs.
+
+`require_auth` only protects the address it is called on. When an entrypoint authorizes one parameter but lowers the balance, removes the entry or overwrites the data of another, whoever controls the first address can act on the second. Reported when every signer is an address the caller chose and nothing links it to the affected address, such as an allowance keyed by both. Helpers in the same package are followed. A plain `token.transfer(from, ..)` is not reported, because the token itself requires `from` to sign.
+
+**Tags:** `auth`, `require-auth`, `authorization`
+
+**References:**
+- [Stellar docs: Authorization](https://developers.stellar.org/docs/learn/encyclopedia/security/authorization)
+
+## SSDK030 - `reinitializable-contract`
+
+- **Severity:** critical
+- **Confidence:** medium
+- **Category:** access-control
+
+An initializer sets the admin or owner and can be called again.
+
+Unlike `__constructor`, an `init` function is an ordinary entrypoint: it can be called at any time by anyone. If it stores an admin or owner without first checking that the contract is not initialised, a later caller replaces the admin. `admin.require_auth()` on the new admin does not help, because the attacker signs for themselves.
+
+**Tags:** `auth`, `initialization`, `admin`
+
+**References:**
+- [Stellar docs: Contract constructors](https://developers.stellar.org/docs/build/guides/conventions/constructor)
+
+## SSDK033 - `unverified-privileged-caller`
+
+- **Severity:** critical
+- **Confidence:** medium
+- **Category:** access-control
+
+A privileged action accepts any signer.
+
+`caller.require_auth()` proves that the caller controls `caller`; it does not prove that `caller` is the admin. When an entrypoint pauses the contract, changes its configuration, grants a role, upgrades the code or pays out the contract's tokens, the signer must be loaded from the ledger or compared with a stored admin, owner or role. Privileged keys are recognised by name.
+
+**Tags:** `auth`, `access-control`, `admin`
+
+**References:**
+- [Stellar docs: Authorization](https://developers.stellar.org/docs/learn/encyclopedia/security/authorization)
+
+## SSDK034 - `unchecked-amount-sign`
+
+- **Severity:** high
+- **Confidence:** medium
+- **Category:** arithmetic
+
+A caller-supplied `i128` changes a balance without a check that it is positive.
+
+Soroban amounts are `i128`, which is signed. Adding a negative amount to a balance lowers it, and subtracting one raises it, so a transfer of a negative amount moves tokens backwards. Checking `balance >= amount` does not help: every balance is larger than a negative number. An amount that is also passed to a token contract is not reported, because SEP-41 tokens reject negative amounts and the whole call reverts.
+
+**Tags:** `arithmetic`, `amount`, `input-validation`
+
+**References:**
+- [SEP-41: Soroban token interface](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0041.md)

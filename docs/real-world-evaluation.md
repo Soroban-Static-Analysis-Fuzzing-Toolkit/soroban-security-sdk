@@ -28,7 +28,7 @@ code with findings fails CI before it ships.
 
 Findings on the default configuration (no `.wasm`, no baseline):
 
-| repository | v0.1.0 | now |
+| repository | v0.1.0 | v0.2.0 and now |
 |------------|-------:|----:|
 | soroban-examples | 379 | 52 |
 | stellar-contracts | 374 | 47 |
@@ -77,6 +77,33 @@ depends on intent, which a static analyser can't know.
 Blend v2, the one production DeFi protocol in the corpus, gets 10 findings, all
 SSDK001: seven permissionless keeper entrypoints and three in its `mocks/` test
 doubles.
+
+### Authorization rules added after v0.2.0
+
+SSDK027, SSDK030, SSDK033, SSDK034 and the token half of SSDK001 report nothing on
+this corpus, so the total is unchanged at 109. Their first version reported three
+findings. All three were reviewed by hand, all three were false, and each led to a
+narrower rule:
+
+| finding | why it was wrong | change |
+|---------|------------------|--------|
+| SSDK033 on `withdraw` in soroban-examples `privacy-pools` | A zero-knowledge proof, checked by a verifier contract, entitles the caller to the payout. | A call to code outside the package whose name contains `verify` counts as a proof. |
+| SSDK001 on `claim` in OpenZeppelin's `fungible-merkle-airdrop` | A Merkle proof is checked in another crate. | Same. |
+| SSDK033 on `deploy` in Blend's `mock-pool-factory` | `admin` is the admin of the new pool, not of the factory. | An address passed to a deployment is not treated as claiming a privilege. |
+
+Silence on correct code only means something if the rules can see bugs in the same
+code. Nine bugs were planted, one at a time, in copies of the soroban-examples
+`token` and `liquidity_pool` contracts, and all nine were reported: the recipient or
+spender signing instead of the owner, a skipped allowance check (`transfer_from`,
+`burn_from`), the new admin signing its own appointment, a removed sign check
+(`transfer`, `burn`), a constructor turned into `init`, and a removed `require_auth`.
+This was a one-off check by the rules' author on code that was used to tune them, so
+it shows the rules work on real code, not how often they will.
+
+The evaluation must run on a clean number: up to and including v0.2.0 the script
+reported 167 instead of 109 when its corpus was cloned under `target/`, because the
+scanner read this repository's release profile. CI printed the exceeded budget but
+did not fail. Both are fixed.
 
 ## Limitations
 

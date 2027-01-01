@@ -1,6 +1,6 @@
 //! A well-written token transfer.
 //!
-//! Authorization is explicit, arithmetic is checked, every key lives in one tier
+//! Authorization is explicit, the amount is positive, arithmetic is checked, every key lives in one tier
 //! and the TTL is maintained. This fixture must produce **no** findings; if any
 //! detector fires on it, that detector has a false positive.
 
@@ -10,6 +10,9 @@ use soroban_sdk::{contractimpl, Address, Env};
 impl Token {
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
         from.require_auth();
+        if amount <= 0 {
+            panic!("amount must be positive");
+        }
 
         let from_key = DataKey::Balance(from.clone());
         let to_key = DataKey::Balance(to.clone());

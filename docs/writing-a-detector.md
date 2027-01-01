@@ -46,6 +46,10 @@ fn detect<'a>(&self, ctx: &AnalysisContext<'a>, sink: &mut FindingSink<'a>) {
     // Whether a function authorizes, directly or in a helper.
     model.has_transitive_auth("transfer");
 
+    // Who signs, whose entries change and what was checked, with helper calls
+    // followed and every value traced back to the entrypoint's parameters.
+    for flow in &model.flows { /* flow.signers, flow.writes, flow.moves, ... */ }
+
     // The tier a key is stored under, grouped by canonical key text.
     model.storage_ops_by_key();
 

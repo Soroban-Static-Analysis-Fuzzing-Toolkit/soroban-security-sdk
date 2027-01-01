@@ -474,6 +474,7 @@ fn a_careful_contract_produces_no_findings() {
 impl Token {
     pub fn transfer(env: Env, from: Address, amount: i128) {
         from.require_auth();
+        if amount <= 0 { panic!("amount must be positive"); }
         let balance: i128 = env.storage().persistent().get(&DataKey::Balance).unwrap_or(0);
         let next = balance.checked_sub(amount).unwrap_or(0);
         env.storage().persistent().set(&DataKey::Balance, &next);
