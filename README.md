@@ -107,7 +107,7 @@ code scanning and appear as annotations on the pull request:
 
 ```yaml
 - run: soroban-sec . --format sarif -o soroban-sec.sarif --fail-on high
-- uses: github/codeql-action/upload-sarif@v3
+- uses: github/codeql-action/upload-sarif@v4
   with:
     sarif_file: soroban-sec.sarif
 ```
@@ -237,6 +237,10 @@ scanning, so findings appear inline on the pull request:
     wasm: target/wasm32-unknown-unknown/release/token.wasm
     fail-on: high
 ```
+
+The job needs `permissions: security-events: write` for the upload. The step fails
+when a finding reaches `fail-on`, and sets two outputs either way: `exit-code` and
+`sarif-file` (empty if the scan itself failed).
 
 ## Testing and precision
 
