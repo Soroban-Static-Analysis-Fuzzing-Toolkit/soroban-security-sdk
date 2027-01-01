@@ -3,7 +3,7 @@
 The fixture corpus in `crates/soroban-security-sdk/tests/fixtures/` shows that each
 rule fires on the pattern it targets and stays quiet on near misses. It can't show
 how the scanner behaves on code nobody wrote for it. This page covers that: we run
-`soroban-sec` on three widely used, audited Soroban codebases and triage what it
+`soroban-sec` on three widely used Soroban codebases and triage what it
 reports.
 
 Reproduce it with:
@@ -23,6 +23,14 @@ code with findings fails CI before it ships.
 | [stellar/soroban-examples](https://github.com/stellar/soroban-examples) | `03d42aa` | SDF's official example contracts (~40 independent crates) |
 | [OpenZeppelin/stellar-contracts](https://github.com/OpenZeppelin/stellar-contracts) | `ddc327e` | OpenZeppelin's Stellar library: tokens, access control, governance, accounts, RWA |
 | [blend-capital/blend-contracts-v2](https://github.com/blend-capital/blend-contracts-v2) | `0bf9b74` | Blend v2 lending protocol (pool, backstop, emitter, factory) |
+
+OpenZeppelin and Blend publish audit reports in their repositories
+([OpenZeppelin](https://github.com/OpenZeppelin/stellar-contracts/tree/ddc327e/audits),
+[Blend](https://github.com/blend-capital/blend-contracts-v2/tree/0bf9b74/audits)).
+We have not checked that those reports cover the exact commits above.
+soroban-examples is sample code: its
+[README](https://github.com/stellar/soroban-examples/blob/03d42aa/README.md) says
+the contracts "have not been tested or audited". A finding there may be a real bug.
 
 ## Results
 

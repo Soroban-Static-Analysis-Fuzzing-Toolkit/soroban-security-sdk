@@ -48,7 +48,7 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [0.2.0] - 2026-10-29
 
-Validated against audited production code for the first time. On
+Validated against code written outside this project for the first time. On
 `stellar/soroban-examples`, `OpenZeppelin/stellar-contracts` and
 `blend-capital/blend-contracts-v2`, findings dropped from 924 to 109 while the
 number of analysed entrypoints rose from 247 to 512. Each remaining finding was

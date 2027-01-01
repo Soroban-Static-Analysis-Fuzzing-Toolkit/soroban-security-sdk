@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run soroban-sec against widely used, audited Soroban codebases at pinned
-# commits and print a per-rule summary.
+# Run soroban-sec against widely used Soroban codebases at pinned commits
+# and print a per-rule summary.
 #
 # These repositories are maintained by Stellar, OpenZeppelin and Blend, so most
 # of what the scanner reports on them should be either a true observation or a
