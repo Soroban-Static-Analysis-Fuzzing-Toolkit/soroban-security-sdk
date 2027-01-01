@@ -5,6 +5,15 @@ use soroban_sdk::{contractimpl, Address, Env, Map};
 
 #[contractimpl]
 impl C {
+    /// A helper changes the map.
+    pub fn burn_in_helper(env: Env, from: Address, amount: i128) {
+        from.require_auth();
+        assert!(amount > 0);
+        let mut balances = load(&env);
+        debit(&mut balances, &from, amount);
+        save(&env, &balances);
+    }
+
     pub fn burn(env: Env, from: Address, amount: i128) {
         from.require_auth();
         assert!(amount > 0);
@@ -84,4 +93,13 @@ fn save(env: &Env, balances: &Map<Address, i128>) {
     env.storage()
         .persistent()
         .extend_ttl(&DataKey::Balances, 100, 1_000);
+}
+
+fn debit(balances: &mut Map<Address, i128>, who: &Address, amount: i128) {
+    let left = balances
+        .get(who.clone())
+        .unwrap_or(0)
+        .checked_sub(amount)
+        .unwrap_or(0);
+    balances.set(who.clone(), left);
 }

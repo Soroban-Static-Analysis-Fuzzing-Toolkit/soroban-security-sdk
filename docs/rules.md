@@ -325,7 +325,7 @@ Deploying a contract installs new code and, in the factory pattern, makes the ca
 
 The address that loses value or data is not the one that signs.
 
-`require_auth` only protects the address it is called on. When an entrypoint authorizes one parameter but lowers the balance, removes the entry or overwrites the data of another, whoever controls the first address can act on the second. Reported when every signer is an address the caller chose and nothing links it to the affected address, such as an allowance keyed by both. Helpers in the same package are followed. A plain `token.transfer(from, ..)` is not reported, because the token itself requires `from` to sign.
+`require_auth` only protects the address it is called on. When an entrypoint authorizes one parameter but lowers the balance, removes the entry or overwrites the data of another, whoever controls the first address can act on the second. Reported when every signer is an address the caller chose and nothing links it to the affected address, such as an allowance keyed by both. Helpers in the same package, fields of a struct parameter and entries of a stored `Map` are followed. A plain `token.transfer(from, ..)` is not reported, because the token itself requires `from` to sign.
 
 **Tags:** `auth`, `require-auth`, `authorization`
 
@@ -355,7 +355,7 @@ Unlike `__constructor`, an `init` function is an ordinary entrypoint: it can be 
 
 A privileged action accepts any signer.
 
-`caller.require_auth()` proves that the caller controls `caller`; it does not prove that `caller` is the admin. When an entrypoint pauses the contract, changes its configuration, grants a role, upgrades the code or pays out the contract's tokens, the signer must be loaded from the ledger or compared with a stored admin, owner or role. Privileged keys are recognised by name.
+`caller.require_auth()` proves that the caller controls `caller`; it does not prove that `caller` is the admin. When an entrypoint pauses the contract, changes its configuration, grants a role, upgrades the code or pays out the contract's tokens, the signer must be loaded from the ledger or compared with a stored admin, owner or role. A comparison that turns the admin away and lets everyone else in is reported too. Privileged keys are recognised by name.
 
 **Tags:** `auth`, `access-control`, `admin`
 

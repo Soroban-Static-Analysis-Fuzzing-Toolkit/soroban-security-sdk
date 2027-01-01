@@ -60,6 +60,12 @@ const PRIVILEGED_WORDS: &[&str] = &[
     "threshold",
 ];
 
+/// Keys that usually hold a setting, but can also hold data that users produce, such
+/// as a last traded price. See [`is_setting`].
+const SETTING_WORDS: &[&str] = &[
+    "rate", "rates", "price", "prices", "limit", "limits", "cap", "interest", "setting", "settings",
+];
+
 /// Parameter names that claim a privilege. `owner` and `operator` are left out:
 /// they usually name the owner of a balance or a token's approved spender.
 const PRIVILEGED_SIGNERS: &[&str] = &[
@@ -189,7 +195,8 @@ impl Detector for WrongAddressAuthorized {
          overwrites the data of another, whoever controls the first address can act \
          on the second. Reported when every signer is an address the caller chose and \
          nothing links it to the affected address, such as an allowance keyed by both. \
-         Helpers in the same package are followed. A plain `token.transfer(from, ..)` \
+         Helpers in the same package, fields of a struct parameter and entries of a \
+         stored `Map` are followed. A plain `token.transfer(from, ..)` \
          is not reported, because the token itself requires `from` to sign.",
     )
     .tags(&["auth", "require-auth", "authorization"])
@@ -246,8 +253,8 @@ pub(super) fn victim_of<'f>(flow: &EntrypointFlow, write: &'f LedgerWrite) -> Op
     if adjusted && !debited {
         return None; // Crediting someone needs no permission from them.
     }
-    // Granting a role is about the signer's privilege: SSDK033.
-    if write.key.has_word(PRIVILEGED_WORDS) {
+    // Granting a role or changing a setting is about the signer's privilege: SSDK033.
+    if write.key.has_word(PRIVILEGED_WORDS) || is_setting(flow, write) {
         return None;
     }
     let victim = write
@@ -359,7 +366,8 @@ impl Detector for UnverifiedPrivilegedCaller {
          prove that `caller` is the admin. When an entrypoint pauses the contract, \
          changes its configuration, grants a role, upgrades the code or pays out the \
          contract's tokens, the signer must be loaded from the ledger or compared with \
-         a stored admin, owner or role. Privileged keys are recognised by name.",
+         a stored admin, owner or role. A comparison that turns the admin away and lets \
+         everyone else in is reported too. Privileged keys are recognised by name.",
     )
     .tags(&["auth", "access-control", "admin"])
     .references(&[AUTHORIZATION_DOCS]);
@@ -369,8 +377,12 @@ impl Detector for UnverifiedPrivilegedCaller {
             if !only_self_signed(flow) {
                 continue;
             }
+            let inverted = flow.inverted_check();
             // Setting up the first admin has nobody to compare with: SSDK030.
-            if identity_write(flow).is_some() && (has_once_guard(flow) || !is_setter(flow)) {
+            if inverted.is_none()
+                && identity_write(flow).is_some()
+                && (has_once_guard(flow) || !is_setter(flow))
+            {
                 continue;
             }
             let signer = &flow.signers[0];
@@ -378,24 +390,35 @@ impl Detector for UnverifiedPrivilegedCaller {
             let Some((action, place)) = privileged_action(flow, signed) else {
                 continue;
             };
-            sink.report(format!(
-                "`{}` {action}, but `{signed}` is never compared with a stored admin, owner or role",
-                entrypoint.name
-            ))
-            .primary(entrypoint.file, entrypoint.span)
-            .secondary(signer.place.file, signer.place.span)
-            .label("any address can sign here")
-            .secondary(place.file, place.span)
-            .label("the privileged action")
-            .in_function(entrypoint.name.clone())
-            .note(format!(
-                "The caller chooses `{signed}`, so a stranger can pass their own address and sign for it."
-            ))
-            .help(
-                "Load the admin from storage and call `require_auth` on it, or compare the \
+            let (problem, note) = match inverted {
+                Some(signed) => (
+                    format!("the check on `{signed}` is the wrong way round"),
+                    format!(
+                        "The call fails when `{signed}` matches the stored address and goes \
+                         on for everyone else."
+                    ),
+                ),
+                None => (
+                    format!("`{signed}` is never compared with a stored admin, owner or role"),
+                    format!(
+                        "The caller chooses `{signed}`, so a stranger can pass their own \
+                         address and sign for it."
+                    ),
+                ),
+            };
+            sink.report(format!("`{}` {action}, but {problem}", entrypoint.name))
+                .primary(entrypoint.file, entrypoint.span)
+                .secondary(signer.place.file, signer.place.span)
+                .label("any address can sign here")
+                .secondary(place.file, place.span)
+                .label("the privileged action")
+                .in_function(entrypoint.name.clone())
+                .note(note)
+                .help(
+                    "Load the admin from storage and call `require_auth` on it, or compare the \
                  signer with it first.",
-            )
-            .emit();
+                )
+                .emit();
         }
     }
 }
@@ -423,7 +446,10 @@ fn privileged_action(
             .is_some_and(|value| value.is_adjustment());
         // `Owner(id)` that is only set while it is free takes nothing from anyone.
         let claims_free_entry = !write.key.params.is_empty() && flow.guards.contains(&write.key);
-        write.key.has_word(PRIVILEGED_WORDS) && !own_entry && !adjusted && !claims_free_entry
+        (write.key.has_word(PRIVILEGED_WORDS) || is_setting(flow, write))
+            && !own_entry
+            && !adjusted
+            && !claims_free_entry
     });
     if let Some(write) = setting {
         return Some((format!("writes `{}`", write.key.name), write.place));
@@ -451,6 +477,20 @@ fn privileged_action(
         .iter()
         .find(|item| pays_out(item))
         .map(|item| ("sends the contract's own tokens".to_string(), item.place))
+}
+
+/// Whether a write replaces a contract setting with a value the caller chose.
+///
+/// The name alone is not enough here: `Price(listing)` is the seller's to choose, and a
+/// price computed from the ledger is data. So the key must be one global entry, or the
+/// function a setter, and the value must come from the caller only.
+fn is_setting(flow: &EntrypointFlow, write: &LedgerWrite) -> bool {
+    let chosen = write.value.as_ref().is_some_and(|value| {
+        value.params().next().is_some()
+            && value.ledger_keys().next().is_none()
+            && !value.comes_from(&Origin::Opaque)
+    });
+    write.key.has_word(SETTING_WORDS) && chosen && (write.key.params.is_empty() || is_setter(flow))
 }
 
 /// `SSDK034`: a caller-supplied amount that may be negative.

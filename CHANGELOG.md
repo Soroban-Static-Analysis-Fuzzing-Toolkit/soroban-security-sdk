@@ -15,10 +15,14 @@ admin, and initializers that run twice. Scans of existing code can report new fi
 ### Added
 
 - **SSDK027** `wrong-address-authorized`: one address signs, another one pays.
+  Also when the addresses are fields of a struct, or the balances are entries of one
+  stored `Map`.
 - **SSDK030** `reinitializable-contract`: an initializer that stores the admin or
   owner and can be called again.
 - **SSDK033** `unverified-privileged-caller`: a privileged action by a signer that
-  is never compared with a stored admin, owner or role.
+  is never compared with a stored admin, owner or role, or is compared the wrong way
+  round (`if caller == admin { panic!() }`). Settings such as a rate, price, oracle,
+  limit or treasury count as privileged.
 - **SSDK034** `unchecked-amount-sign`: a caller-supplied `i128` changes a balance
   with no check that it is positive.
 - `benchmarks/`: 33 pairs of vulnerable and fixed contracts, each proven by an attack
