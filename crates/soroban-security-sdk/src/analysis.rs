@@ -31,7 +31,9 @@ use crate::category::Category;
 use crate::config::AnalysisConfig;
 use crate::context::AnalysisContext;
 use crate::error::{Error, Result};
-use crate::finding::{Finding, FindingSink, Location};
+use crate::finding::{
+    EntrypointRef, Finding, FindingSink, InvolvedParameter, Location, ParameterRef, ParameterRole,
+};
 use crate::manifest::PackageInfo;
 use crate::model::{self, ContractModel};
 use crate::rule::{DetectorMeta, RuleId};
@@ -517,6 +519,10 @@ pub fn analyze_with(
         ));
     }
 
+    for finding in &mut findings {
+        attach_entrypoint(finding, &model);
+    }
+
     // User severity overrides are applied after the detectors run, so a detector
     // never needs to know how the project chose to rank its rule.
     for finding in &mut findings {
@@ -561,6 +567,48 @@ pub fn analyze_with(
         budget,
         rules,
     }
+}
+
+/// Record which entrypoint a finding is in and who signs its calls.
+fn attach_entrypoint(finding: &mut Finding, model: &ContractModel) {
+    let position = finding
+        .primary_location()
+        .and_then(|location| Some((location.file_id?, location.span?)));
+    let Some((file, span)) = position else {
+        return;
+    };
+    let entrypoint = model
+        .entrypoints()
+        .find(|entrypoint| entrypoint.file == file && entrypoint.full_span.contains_span(span));
+    let Some(entrypoint) = entrypoint else {
+        return;
+    };
+    finding.entrypoint = Some(EntrypointRef {
+        contract: entrypoint.contract.clone(),
+        name: entrypoint.name.clone(),
+        parameters: entrypoint
+            .params
+            .iter()
+            .filter(|param| !param.is_env())
+            .map(|param| ParameterRef {
+                name: param.name.clone(),
+                ty: param.ty.clone(),
+            })
+            .collect(),
+    });
+    let signers = model.flow(entrypoint).into_iter().flat_map(|flow| {
+        flow.signers
+            .iter()
+            .flat_map(|signer| signer.address.params())
+    });
+    finding
+        .involved
+        .extend(signers.map(|name| InvolvedParameter {
+            role: ParameterRole::Signer,
+            parameter: name.to_string(),
+        }));
+    finding.involved.sort();
+    finding.involved.dedup();
 }
 
 /// Every contract package found under a directory; see [`Project::from_workspace`].

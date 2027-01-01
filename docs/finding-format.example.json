@@ -1,0 +1,162 @@
+{
+  "findings": [
+    {
+      "confidence": "medium",
+      "contract": "Vault",
+      "file": "audit_misses.rs",
+      "fingerprint": "71d966b00fff2f32",
+      "function": "init",
+      "involved": [
+        {
+          "parameter": "admin",
+          "role": "signer"
+        },
+        {
+          "parameter": "admin",
+          "role": "new_admin"
+        }
+      ],
+      "line": 25,
+      "message": "`init` stores `Admin` with no check that the contract is already initialised",
+      "parameters": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "rule": "SSDK030",
+      "rule_name": "reinitializable-contract",
+      "severity": "critical"
+    },
+    {
+      "confidence": "medium",
+      "contract": "Vault",
+      "file": "audit_misses.rs",
+      "fingerprint": "fc3f01c786e73c0c",
+      "function": "transfer",
+      "involved": [
+        {
+          "parameter": "to",
+          "role": "signer"
+        },
+        {
+          "parameter": "from",
+          "role": "affected"
+        }
+      ],
+      "line": 32,
+      "message": "`transfer` changes what belongs to `from`, but only `to` authorizes the call",
+      "parameters": [
+        {
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "rule": "SSDK027",
+      "rule_name": "wrong-address-authorized",
+      "severity": "critical"
+    },
+    {
+      "confidence": "medium",
+      "contract": "Vault",
+      "file": "audit_misses.rs",
+      "fingerprint": "c6251ca8577cfe55",
+      "function": "pause",
+      "involved": [
+        {
+          "parameter": "caller",
+          "role": "signer"
+        }
+      ],
+      "line": 43,
+      "message": "`pause` writes `Paused`, but `caller` is never compared with a stored admin, owner or role",
+      "parameters": [
+        {
+          "name": "caller",
+          "type": "Address"
+        }
+      ],
+      "rule": "SSDK033",
+      "rule_name": "unverified-privileged-caller",
+      "severity": "critical"
+    },
+    {
+      "confidence": "medium",
+      "contract": "Vault",
+      "file": "audit_misses.rs",
+      "fingerprint": "4c89957fd227120f",
+      "function": "sweep",
+      "involved": [
+        {
+          "parameter": "to",
+          "role": "recipient"
+        }
+      ],
+      "line": 49,
+      "message": "`sweep` moves tokens it holds or may spend without authorizing any address",
+      "parameters": [
+        {
+          "name": "to",
+          "type": "Address"
+        }
+      ],
+      "rule": "SSDK001",
+      "rule_name": "missing-require-auth",
+      "severity": "high"
+    },
+    {
+      "confidence": "medium",
+      "contract": "Vault",
+      "file": "audit_misses.rs",
+      "fingerprint": "4cb4ee7b8da8df53",
+      "function": "deposit",
+      "involved": [
+        {
+          "parameter": "from",
+          "role": "signer"
+        },
+        {
+          "parameter": "from",
+          "role": "affected"
+        },
+        {
+          "parameter": "amount",
+          "role": "amount"
+        }
+      ],
+      "line": 57,
+      "message": "`deposit` applies `amount` to `Balance` without checking that it is positive",
+      "parameters": [
+        {
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "rule": "SSDK034",
+      "rule_name": "unchecked-amount-sign",
+      "severity": "high"
+    }
+  ],
+  "format": "soroban-findings",
+  "tool": {
+    "name": "soroban-sec",
+    "version": "x.y.z"
+  },
+  "version": 1
+}

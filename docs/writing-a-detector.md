@@ -229,3 +229,10 @@ supplied and emit a diagnostic instead.
 - [ ] Transitive queries used for authorization and TTL checks.
 - [ ] Registered with `declare_detector!` and re-exported from `detectors/mod.rs`.
 - [ ] `cargo test` and `cargo clippy` clean.
+
+## Naming the parameters that matter
+
+Tools that turn a finding into a test need to know which parameter does what. If your
+rule knows, say so with `.involves(ParameterRole::Affected, "from")` on the report
+builder. The analysis adds the signers itself. The roles are listed in
+[`finding-format.md`](finding-format.md).

@@ -3,12 +3,14 @@
 use crate::category::Category;
 use crate::context::AnalysisContext;
 use crate::detector::Detector;
-use crate::finding::FindingSink;
+use crate::finding::{FindingSink, ParameterRole};
 use crate::model::AuthKind;
 use crate::rule::{DetectorMeta, Reference, RuleId};
 use crate::severity::{Confidence, Severity};
 
-use super::access::{is_guarded_initializer, unapproved_token_move};
+use super::access::{
+    is_guarded_initializer, pays_out, spends_allowance, unapproved_token_move, victim_of,
+};
 use super::writes_state;
 
 /// `SSDK001`: a state-changing entrypoint with no authorization check.
@@ -76,6 +78,24 @@ impl Detector for MissingRequireAuth {
                 report = report
                     .secondary(place.file, place.span)
                     .label("the caller chooses who receives the tokens");
+            }
+            if let Some(flow) = flow {
+                let owner = flow
+                    .writes
+                    .iter()
+                    .find_map(|write| victim_of(entrypoint, flow, write))
+                    .or_else(|| flow.moves.iter().find_map(spends_allowance));
+                if let Some(owner) = owner {
+                    report = report.involves(ParameterRole::Affected, owner);
+                }
+                let recipient = flow
+                    .moves
+                    .iter()
+                    .filter(|item| pays_out(item))
+                    .find_map(|item| item.to.as_ref()?.as_param());
+                if let Some(recipient) = recipient {
+                    report = report.involves(ParameterRole::Recipient, recipient);
+                }
             }
             report
                 .in_function(entrypoint.name.clone())

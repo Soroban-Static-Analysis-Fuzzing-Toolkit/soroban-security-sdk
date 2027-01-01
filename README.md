@@ -82,6 +82,7 @@ soroban-sec path/to/contract                       # human-readable report
 soroban-sec path/to/repo                           # every contract crate, one by one
 soroban-sec path/to/contract --wasm contract.wasm  # include the compiled code
 soroban-sec path/to/contract --format sarif -o out.sarif
+soroban-sec path/to/contract --format findings -o findings.json  # for other tools
 soroban-sec path/to/contract --fail-on high        # non-zero exit for CI
 soroban-sec --list-rules                       # human-readable catalogue
 soroban-sec --list-rules --format json         # machine-readable catalogue
@@ -106,6 +107,10 @@ soroban-sec path/to/contract --baseline .soroban-sec.baseline --fail-on high
 
 The baseline is a plain-text list of finding fingerprints (one per line, `#`
 comments allowed), so it merges cleanly in review.
+
+`--format findings` writes a small, versioned JSON file that names the function,
+its parameters and the part each one plays in the bug. It is meant for tools that
+turn a finding into a test; see [`docs/finding-format.md`](docs/finding-format.md).
 
 `--format sarif` emits SARIF 2.1.0, so a run can be uploaded straight to GitHub
 code scanning and appear as annotations on the pull request:

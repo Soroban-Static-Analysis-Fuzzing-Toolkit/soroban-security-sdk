@@ -21,3 +21,6 @@ soroban-security-sdk = { workspace = true }
 clap = { version = "4", features = ["derive", "wrap_help"] }
 anyhow = "1"
 serde_json = { workspace = true }
+
+[dev-dependencies]
+boon = "0.6.1"

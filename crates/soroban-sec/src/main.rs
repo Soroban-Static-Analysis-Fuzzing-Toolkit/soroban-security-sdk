@@ -1,7 +1,7 @@
 //! `soroban-sec`: command-line front end for the Soroban security analyser.
 //!
 //! ```text
-//! soroban-sec [PATH] [--wasm FILE] [--format text|json|sarif]
+//! soroban-sec [PATH] [--wasm FILE] [--format text|json|sarif|findings]
 //!             [--fail-on SEVERITY] [--list-rules] [--explain RULE]
 //! ```
 
@@ -26,6 +26,8 @@ enum Format {
     Json,
     /// SARIF 2.1.0 for code-scanning dashboards.
     Sarif,
+    /// Versioned findings file for other tools; see docs/finding-format.md.
+    Findings,
     /// Markdown rule catalogue. Only valid together with `--list-rules`.
     Markdown,
 }
@@ -124,9 +126,9 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     if cli.list_rules {
-        if matches!(cli.format, Format::Sarif) {
+        if matches!(cli.format, Format::Sarif | Format::Findings) {
             return Err(anyhow!(
-                "`--format sarif` cannot render the rule catalogue; use `text`, `json` or `markdown`"
+                "this format cannot render the rule catalogue; use `text`, `json` or `markdown`"
             ));
         }
         let rendered = render_catalogue(cli.format);
@@ -159,6 +161,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Format::Text => render_text(&report, std::io::stdout().is_terminal()),
         Format::Json => render_json(&report)?,
         Format::Sarif => to_sarif_string(&report),
+        Format::Findings => to_findings_string(&report),
         // Rejected above; handled without a panic so a future refactor cannot turn
         // a usage error into a crash.
         Format::Markdown => {

@@ -81,6 +81,7 @@ pub mod detector;
 pub mod detectors;
 pub mod error;
 pub mod finding;
+pub mod finding_format;
 pub mod fix;
 pub mod macros;
 pub mod manifest;
@@ -108,7 +109,11 @@ pub use crate::config::{AnalysisConfig, CostModel, NetworkLimits, RuleConfig};
 pub use crate::context::AnalysisContext;
 pub use crate::detector::{Detector, DynDetector};
 pub use crate::error::{Error, Result};
-pub use crate::finding::{Edit, Finding, FindingBuilder, FindingSink, Fix, Location};
+pub use crate::finding::{
+    Edit, EntrypointRef, Finding, FindingBuilder, FindingSink, Fix, InvolvedParameter, Location,
+    ParameterRef, ParameterRole,
+};
+pub use crate::finding_format::{to_findings_string, FindingsFile};
 pub use crate::fix::{apply_edits, FilePatch, FixPlan};
 pub use crate::manifest::PackageInfo;
 pub use crate::model::{

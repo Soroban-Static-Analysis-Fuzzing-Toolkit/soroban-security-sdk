@@ -157,6 +157,66 @@ impl Fix {
     }
 }
 
+/// The part a parameter plays in a bug.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ParameterRole {
+    /// The address whose `require_auth` is called.
+    Signer,
+    /// The address that loses value or whose data changes.
+    Affected,
+    /// The address that receives tokens.
+    Recipient,
+    /// The amount that is not checked.
+    Amount,
+    /// The address that becomes admin or owner.
+    NewAdmin,
+}
+
+impl ParameterRole {
+    /// The name used in a findings file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ParameterRole::Signer => "signer",
+            ParameterRole::Affected => "affected",
+            ParameterRole::Recipient => "recipient",
+            ParameterRole::Amount => "amount",
+            ParameterRole::NewAdmin => "new_admin",
+        }
+    }
+}
+
+/// A parameter that matters to a finding.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct InvolvedParameter {
+    /// What it does.
+    pub role: ParameterRole,
+    /// Parameter name, or the path of a field inside it: `request.user`.
+    pub parameter: String,
+}
+
+/// A parameter of an entrypoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ParameterRef {
+    /// Parameter name.
+    pub name: String,
+    /// Type as written in the source, for example `Vec<Address>`.
+    #[serde(rename = "type")]
+    pub ty: String,
+}
+
+/// The entrypoint a finding is in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EntrypointRef {
+    /// Contract type name.
+    pub contract: String,
+    /// Entrypoint name.
+    pub name: String,
+    /// Parameters in call order, without `Env`.
+    pub parameters: Vec<ParameterRef>,
+}
+
 /// One detected issue.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {
@@ -183,6 +243,13 @@ pub struct Finding {
     /// Machine-applicable remediation, when the detector can build one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix: Option<Fix>,
+    /// Entrypoint the primary location is in; filled in by the analysis.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<EntrypointRef>,
+    /// Entrypoint parameters that matter to the finding. The analysis adds the
+    /// signers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub involved: Vec<InvolvedParameter>,
 }
 
 impl Finding {
@@ -199,6 +266,8 @@ impl Finding {
             notes: Vec::new(),
             help: None,
             fix: None,
+            entrypoint: None,
+            involved: Vec::new(),
         }
     }
 
@@ -317,6 +386,7 @@ impl<'a> FindingSink<'a> {
             notes: Vec::new(),
             help: None,
             fix: None,
+            involved: Vec::new(),
         }
     }
 
@@ -364,6 +434,7 @@ pub struct FindingBuilder<'b, 'a> {
     notes: Vec<String>,
     help: Option<String>,
     fix: Option<Fix>,
+    involved: Vec<InvolvedParameter>,
 }
 
 impl<'b, 'a> FindingBuilder<'b, 'a> {
@@ -436,6 +507,16 @@ impl<'b, 'a> FindingBuilder<'b, 'a> {
         self
     }
 
+    /// Say what part an entrypoint parameter plays in the bug, for tools that
+    /// turn the finding into a test.
+    pub fn involves(mut self, role: ParameterRole, parameter: impl Into<String>) -> Self {
+        self.involved.push(InvolvedParameter {
+            role,
+            parameter: parameter.into(),
+        });
+        self
+    }
+
     /// Offer a machine-applicable fix.
     pub fn fix(mut self, fix: Fix) -> Self {
         self.fix = Some(fix);
@@ -470,6 +551,8 @@ impl<'b, 'a> FindingBuilder<'b, 'a> {
             notes: self.notes,
             help: self.help,
             fix: self.fix,
+            entrypoint: None,
+            involved: self.involved,
         };
         self.sink.findings.push(finding);
     }
