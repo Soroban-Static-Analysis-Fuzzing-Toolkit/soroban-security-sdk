@@ -128,3 +128,25 @@ jobs:
           [ ! -e injected ]
           jq -e '[.runs[].results[].ruleId] | index("SSDK001") != null' vulnerable.sarif
           jq -e '[.runs[].results[]] | length == 0' clean.sarif
+
+  benchmark:
+    name: benchmark attacks work and results are current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            benchmarks
+
+      - name: Run every attack on both versions
+        working-directory: benchmarks
+        run: cargo test --locked
+
+      - name: Compare the scanner's results with benchmarks/RESULTS.md
+        run: scripts/benchmark.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

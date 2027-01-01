@@ -16,6 +16,8 @@ versions; a rule's behaviour may change, and such changes are listed here.
   is never compared with a stored admin, owner or role.
 - **SSDK034** `unchecked-amount-sign`: a caller-supplied `i128` changes a balance
   with no check that it is positive.
+- `benchmarks/`: 33 pairs of vulnerable and fixed contracts, each proven by an attack
+  test, and `scripts/benchmark.py` to score the scanner on them.
 - `--format findings`: a versioned JSON file with each finding's contract, function,
   parameters and their roles, and a fingerprint that does not change when lines
   move. See `docs/finding-format.md`.

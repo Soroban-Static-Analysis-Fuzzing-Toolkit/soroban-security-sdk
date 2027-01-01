@@ -251,6 +251,10 @@ catalogue, since every rule must be exercised by at least one fixture. Those
 numbers describe the fixtures only; for behaviour on code that was not written
 for the tool, see [the real-world evaluation](docs/real-world-evaluation.md).
 
+[`benchmarks/`](benchmarks/README.md) holds 33 contracts with a planted bug, each
+proven by an attack test. The scanner catches 24;
+[the results](benchmarks/RESULTS.md) list every miss and false alarm.
+
 The analyser also fuzzes itself: `tests/robustness.rs` feeds the parser and model
 builder generated token soup and mutated real contracts, because a panic on code
 that does not compile would deny service to the tool's own users.
