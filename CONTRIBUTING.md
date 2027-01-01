@@ -14,12 +14,11 @@ cargo build --workspace
 cargo test  --workspace
 cargo run   -p soroban-sec -- --list-rules      # print the catalogue
 cargo run   -p soroban-sec -- path/to/contract  # analyse a crate
-cargo test  -p soroban-sec-fuzz                 # the invariant fuzzing harness
 ```
 
 The workspace has three crates: `soroban-security-sdk` (the analyser),
-`soroban-sec` (the CLI), and `soroban-sec-fuzz` (property-based invariant
-fuzzing, documented in [`docs/fuzzing.md`](docs/fuzzing.md)).
+`soroban-sec` (the CLI), and `soroban-sec-fuzz` (deprecated, see
+[`docs/fuzzing.md`](docs/fuzzing.md)).
 
 ## Adding a detector
 
@@ -53,9 +52,9 @@ their own prefix.
   `tests/catalogue.rs`, so adding a field is a deliberate interface change.
 - **Docs** (`docs/`): `docs/rules.md` is generated, never hand-edited; edit the
   detector's `DetectorMeta` and regenerate instead.
-- **Fuzzing harness** (`crates/soroban-sec-fuzz`): new behaviour needs a unit test
-  with a deliberately buggy model, so shrinking is exercised, not just the happy
-  path.
+- **Fuzzing**: `crates/soroban-sec-fuzz` is deprecated and only takes fixes. Send new
+  work to
+  [Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer).
 - **GitHub Action** (`action.yml`): a composite action; validate it against a
   throwaway repository before changing its inputs.
 

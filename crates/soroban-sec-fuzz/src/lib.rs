@@ -1,5 +1,9 @@
 //! Property-based invariant fuzzing for Soroban contracts.
 //!
+//! **Deprecated.** This crate will be removed in the release after 0.3.0. Use
+//! [Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer),
+//! which runs the real contract. `docs/fuzzing.md` explains how to move.
+//!
 //! Static analysis answers "does this pattern look wrong?". Fuzzing answers the
 //! complement: "can I actually reach a state that breaks a rule the contract
 //! promises to keep?". This crate supplies the second half of the toolkit.
@@ -75,7 +79,7 @@
 //! Implement [`SystemUnderTest`] over `soroban_sdk::Env::default()`: `execute`
 //! maps a [`Call`](SystemUnderTest::Call) enum to the generated contract client,
 //! and `reset` builds a fresh environment. Invariants then read contract state
-//! through the client. See `docs/fuzzing.md` for a full worked adapter.
+//! through the client.
 
 #![warn(missing_docs)]
 #![warn(missing_debug_implementations)]
@@ -293,6 +297,10 @@ where
 ///
 /// On failure the returned [`Violation`] holds the shortest sequence `proptest`
 /// could shrink to. A run stops at the first broken invariant.
+#[deprecated(
+    since = "0.3.0",
+    note = "use Soroban-Fuzzer, which runs the real contract; see docs/fuzzing.md"
+)]
 // `proptest::test_runner::Config` is not constructible with a struct literal from
 // outside its crate, so its fields are set on a default instance.
 #[allow(clippy::field_reassign_with_default)]
@@ -362,6 +370,9 @@ where
 
 #[cfg(test)]
 mod tests {
+    // The crate stays tested until it is removed.
+    #![allow(deprecated)]
+
     use super::*;
     use proptest::prelude::*;
 

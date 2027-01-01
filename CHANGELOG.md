@@ -35,6 +35,13 @@ versions; a rule's behaviour may change, and such changes are listed here.
 - `ContractModel::auth_targets` matches helpers by the argument they receive, not
   by the name of their parameter.
 
+### Deprecated
+
+- `soroban-sec-fuzz`, in favour of
+  [Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer),
+  which runs the real contract. It will be removed in the next release. See
+  `docs/fuzzing.md`.
+
 ### Fixed
 
 - A repository cloned inside another project no longer takes its release profile

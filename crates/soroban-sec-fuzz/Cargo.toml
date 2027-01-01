@@ -1,6 +1,6 @@
 [package]
 name = "soroban-sec-fuzz"
-description = "Property-based invariant fuzzing harness for Soroban contracts: declare invariants, generate call sequences, and shrink failures to a minimal reproduction."
+description = "Deprecated, use Soroban-Fuzzer. Property-based invariant fuzzing harness for Soroban contracts: declare invariants, generate call sequences, and shrink failures to a minimal reproduction."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
+
+[badges]
+maintenance = { status = "deprecated" }
 
 [dependencies]
 proptest = "1"

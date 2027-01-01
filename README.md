@@ -6,10 +6,9 @@
 
 An open-source security toolkit for [Soroban](https://developers.stellar.org/docs/build/smart-contracts/overview) smart
 contracts: a detector engine for the vulnerability classes that are specific to
-Soroban, a typed model of a contract derived from its Rust source, a
+Soroban, a typed model of a contract derived from its Rust source, and a
 resource-budget estimator that bounds instruction, memory and ledger-entry usage
-per entrypoint, and a property-based fuzzing harness for declaring and checking
-invariants. Findings can be emitted as SARIF for GitHub code scanning.
+per entrypoint. Findings can be emitted as SARIF for GitHub code scanning.
 
 Soroban is not EVM. It forbids reentrancy, has no implicit sender, caps a
 transaction at 400 ledger entries (200 of them written), and meters CPU instructions and
@@ -47,7 +46,7 @@ each one is, what earlier versions got wrong and how it was fixed. Run
 |-------|---------|
 | `crates/soroban-security-sdk` | The developer-facing library: detector trait, macros, contract model, budget estimator and the built-in rule catalogue. |
 | `crates/soroban-sec` | The command-line front end (text / JSON / SARIF, rule catalogue, thresholds). |
-| `crates/soroban-sec-fuzz` | Property-based invariant fuzzing: declare invariants, generate call sequences, shrink failures. |
+| `crates/soroban-sec-fuzz` | Deprecated; use [Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer). |
 
 ## Quick start
 
@@ -209,26 +208,12 @@ declare_detector!(MyRule);
 See [`docs/writing-a-detector.md`](docs/writing-a-detector.md) for the full
 walkthrough, including how to test a rule against a fixture.
 
-## Invariant fuzzing
+## Fuzzing
 
-The [`soroban-sec-fuzz`](crates/soroban-sec-fuzz) crate closes the other half of
-the problem: it generates call sequences, checks invariants after every call, and
-shrinks any failure to a minimal reproduction.
-
-```rust
-use soroban_sec_fuzz::{fuzz, invariant, sequence, FuzzConfig, SystemUnderTest};
-
-// 1. Describe the contract and the calls it accepts.
-// 2. Declare the properties that must always hold.
-let conserved = invariant("total supply is conserved", |token: &TokenModel| {
-    if token.total() == token.sum_of_balances() { Ok(()) } else { Err("supply changed".into()) }
-});
-
-fuzz(&FuzzConfig::default(), TokenModel::default, calls(), &[&conserved]).assert_ok();
-```
-
-See [`docs/fuzzing.md`](docs/fuzzing.md) for the full walkthrough, including how
-to adapt a real contract over the Soroban test environment.
+To prove a finding by running the contract, use
+[Soroban-Fuzzer](https://github.com/Soroban-Static-Analysis-Fuzzing-Toolkit/Soroban-Fuzzer).
+The `soroban-sec-fuzz` crate in this repository is deprecated and will be removed in
+the release after 0.3.0; [`docs/fuzzing.md`](docs/fuzzing.md) explains how to move.
 
 ## GitHub Action
 
