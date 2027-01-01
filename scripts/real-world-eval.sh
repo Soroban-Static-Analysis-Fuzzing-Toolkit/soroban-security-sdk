@@ -12,7 +12,9 @@
 #   MAX_FINDINGS=N                   exit non-zero if the total exceeds N
 set -euo pipefail
 
-work="${1:-target/real-world}"
+# In CI the clones must stay out of `target/`: rust-cache strips files from there
+# before saving it, so the next run would restore broken repositories.
+work="${1:-${RUNNER_TEMP:-target}/real-world}"
 mkdir -p "$work"
 
 # name | repository | pinned commit
