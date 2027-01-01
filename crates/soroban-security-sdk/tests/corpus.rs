@@ -61,6 +61,36 @@ const FIXTURES: &[Fixture] = &[
         expected: &[],
     },
     Fixture {
+        name: "clean/audit_misses_fixed.rs",
+        source: include_str!("fixtures/clean/audit_misses_fixed.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_wrong_address.rs",
+        source: include_str!("fixtures/clean/near_miss_wrong_address.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_reinitializable.rs",
+        source: include_str!("fixtures/clean/near_miss_reinitializable.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_unverified_caller.rs",
+        source: include_str!("fixtures/clean/near_miss_unverified_caller.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_tokens_without_auth.rs",
+        source: include_str!("fixtures/clean/near_miss_tokens_without_auth.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "clean/near_miss_negative_amount.rs",
+        source: include_str!("fixtures/clean/near_miss_negative_amount.rs"),
+        expected: &[],
+    },
+    Fixture {
         name: "vulnerable/missing_auth.rs",
         source: include_str!("fixtures/vulnerable/missing_auth.rs"),
         expected: &["SSDK001"],
@@ -135,12 +165,44 @@ const FIXTURES: &[Fixture] = &[
         source: include_str!("fixtures/vulnerable/unauthorized_deploy.rs"),
         expected: &["SSDK024"],
     },
+    Fixture {
+        name: "vulnerable/wrong_address.rs",
+        source: include_str!("fixtures/vulnerable/wrong_address.rs"),
+        expected: &["SSDK027"],
+    },
+    Fixture {
+        name: "vulnerable/reinitializable.rs",
+        source: include_str!("fixtures/vulnerable/reinitializable.rs"),
+        expected: &["SSDK030"],
+    },
+    Fixture {
+        name: "vulnerable/unverified_caller.rs",
+        source: include_str!("fixtures/vulnerable/unverified_caller.rs"),
+        expected: &["SSDK033"],
+    },
+    Fixture {
+        name: "vulnerable/tokens_without_auth.rs",
+        source: include_str!("fixtures/vulnerable/tokens_without_auth.rs"),
+        expected: &["SSDK001"],
+    },
+    Fixture {
+        name: "vulnerable/negative_amount.rs",
+        source: include_str!("fixtures/vulnerable/negative_amount.rs"),
+        expected: &["SSDK034"],
+    },
+    Fixture {
+        name: "vulnerable/audit_misses.rs",
+        source: include_str!("fixtures/vulnerable/audit_misses.rs"),
+        expected: &["SSDK001", "SSDK027", "SSDK030", "SSDK033", "SSDK034"],
+    },
     // A single contract with several independent problems, to exercise rule
     // interaction rather than one isolated pattern at a time.
     Fixture {
         name: "vulnerable/insecure_vault.rs",
         source: include_str!("fixtures/vulnerable/insecure_vault.rs"),
-        expected: &["SSDK001", "SSDK003", "SSDK008", "SSDK009", "SSDK011"],
+        expected: &[
+            "SSDK001", "SSDK003", "SSDK008", "SSDK009", "SSDK011", "SSDK030", "SSDK034",
+        ],
     },
 ];
 
@@ -179,6 +241,87 @@ fn corpus_matches_expectations_exactly() {
             "fixture `{}` rule set mismatch.\n  expected: {expected:?}\n  fired:    {fired:?}\n\nfindings:\n{:#?}",
             fixture.name, report.findings
         );
+    }
+}
+
+/// Rules expected on each entrypoint. An entrypoint that is not listed must have
+/// no findings, so a rule that fires on the wrong function fails too.
+const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
+    (
+        "vulnerable/audit_misses.rs",
+        &[
+            ("init", "SSDK030"),
+            ("transfer", "SSDK027"),
+            ("pause", "SSDK033"),
+            ("sweep", "SSDK001"),
+            ("deposit", "SSDK034"),
+        ],
+    ),
+    (
+        "vulnerable/wrong_address.rs",
+        &[
+            ("burn", "SSDK027"),
+            ("transfer", "SSDK027"),
+            ("approve", "SSDK027"),
+            ("pull", "SSDK027"),
+        ],
+    ),
+    (
+        "vulnerable/reinitializable.rs",
+        &[("init", "SSDK030"), ("setup", "SSDK030")],
+    ),
+    (
+        "vulnerable/unverified_caller.rs",
+        &[
+            ("pause", "SSDK033"),
+            ("upgrade", "SSDK033"),
+            ("set_admin", "SSDK033"),
+            ("set_fee", "SSDK033"),
+            ("register", "SSDK033"),
+            ("collect", "SSDK033"),
+        ],
+    ),
+    (
+        "vulnerable/tokens_without_auth.rs",
+        &[
+            ("sweep", "SSDK001"),
+            ("rescue", "SSDK001"),
+            ("allow", "SSDK001"),
+        ],
+    ),
+    (
+        "vulnerable/negative_amount.rs",
+        &[
+            ("withdraw", "SSDK034"),
+            ("deposit", "SSDK034"),
+            ("stake", "SSDK034"),
+        ],
+    ),
+];
+
+#[test]
+fn authorization_rules_fire_on_the_right_functions() {
+    for (name, expected) in PER_FUNCTION {
+        let fixture = FIXTURES
+            .iter()
+            .find(|fixture| fixture.name == *name)
+            .unwrap();
+        let report = analyze_source(fixture.source);
+        let mut fired: Vec<(String, String)> = report
+            .findings
+            .iter()
+            .map(|finding| {
+                let function = finding.primary_location().unwrap().function.clone();
+                (function.unwrap_or_default(), finding.rule.to_string())
+            })
+            .collect();
+        fired.sort();
+        let mut expected: Vec<(String, String)> = expected
+            .iter()
+            .map(|(function, rule)| (function.to_string(), rule.to_string()))
+            .collect();
+        expected.sort();
+        assert_eq!(fired, expected, "fixture `{name}`");
     }
 }
 

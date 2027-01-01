@@ -14,7 +14,8 @@ impl Account {
             .ed25519_verify(&public_key, &signature_payload.into(), &signature);
     }
 
-    pub fn add_signer(env: Env, admin: Address, key: BytesN<32>) {
+    pub fn add_signer(env: Env, key: BytesN<32>) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
         admin.require_auth();
         env.storage().instance().set(&DataKey::Signer, &key);
     }

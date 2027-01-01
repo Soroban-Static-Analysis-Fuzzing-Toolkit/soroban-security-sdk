@@ -4,12 +4,14 @@ use soroban_sdk::{contractimpl, Address, Env, Vec};
 
 #[contracttype]
 pub enum DataKey {
+    Admin,
     Log,
 }
 
 #[contractimpl]
 impl Feed {
-    pub fn record(env: Env, admin: Address, entry: u32) {
+    pub fn record(env: Env, entry: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
         admin.require_auth();
         let mut log: Vec<u32> = env
             .storage()

@@ -139,6 +139,10 @@ reference lives in [`docs/rules.md`](docs/rules.md).
 | `SSDK022` | `wasm-start-function` | best-practice | medium |
 | `SSDK023` | `unbounded-entry-growth` | storage | high |
 | `SSDK024` | `unauthorized-deploy` | upgradeability | high |
+| `SSDK027` | `wrong-address-authorized` | auth | critical |
+| `SSDK030` | `reinitializable-contract` | access-control | critical |
+| `SSDK033` | `unverified-privileged-caller` | access-control | critical |
+| `SSDK034` | `unchecked-amount-sign` | arithmetic | high |
 
 Severity can be overridden per rule in `.soroban-sec.toml` without changing the
 catalogue:

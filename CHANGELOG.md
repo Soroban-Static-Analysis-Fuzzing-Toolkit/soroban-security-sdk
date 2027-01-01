@@ -7,6 +7,34 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Added
+
+- **SSDK027** `wrong-address-authorized`: one address signs, another one pays.
+- **SSDK030** `reinitializable-contract`: an initializer that stores the admin or
+  owner and can be called again.
+- **SSDK033** `unverified-privileged-caller`: a privileged action by a signer that
+  is never compared with a stored admin, owner or role.
+- **SSDK034** `unchecked-amount-sign`: a caller-supplied `i128` changes a balance
+  with no check that it is positive.
+- `ContractModel::flows`: per-entrypoint value flow that follows arguments into
+  helper functions (`model/flow.rs`).
+
+### Changed
+
+- **SSDK001** also reports an entrypoint that sends or approves the contract's own
+  tokens to a caller-chosen address, or spends an allowance given to the contract,
+  with no authorization, even when it writes no storage.
+- **SSDK001** no longer reports an initializer that is guarded against running
+  twice.
+- `ContractModel::auth_targets` matches helpers by the argument they receive, not
+  by the name of their parameter.
+
+### Fixed
+
+- A repository cloned inside another project no longer takes its release profile
+  from the outer workspace, which caused false SSDK003 and SSDK014 findings.
+- The weekly evaluation failed its findings budget without failing the job.
+
 ## [0.2.0] - 2026-10-29
 
 Validated against audited production code for the first time. On

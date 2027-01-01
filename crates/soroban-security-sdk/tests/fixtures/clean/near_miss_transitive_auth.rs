@@ -4,14 +4,15 @@
 
 use soroban_sdk::{contractimpl, Address, Env};
 
-fn require_admin(admin: &Address) {
+fn require_admin(env: &Env) {
+    let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
     admin.require_auth();
 }
 
 #[contractimpl]
 impl Vault {
-    pub fn set_fee(env: Env, admin: Address, fee: i128) {
-        require_admin(&admin);
+    pub fn set_fee(env: Env, fee: i128) {
+        require_admin(&env);
         env.storage().instance().set(&DataKey::Fee, &fee);
     }
 }
