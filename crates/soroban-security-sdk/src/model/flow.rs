@@ -38,6 +38,8 @@ use crate::syntax::ParamKind;
 const MAX_STEPS: usize = 50_000;
 /// Nested helper calls followed from an entrypoint.
 const MAX_DEPTH: usize = 12;
+/// Changes remembered for one stored map.
+const MAX_MAP_CHANGES: usize = 32;
 /// Nested expressions followed inside one function.
 const MAX_NESTING: usize = 120;
 
@@ -122,9 +124,20 @@ pub struct Value {
     items: Vec<Value>,
     /// Field names of `items`, when the value is a struct built in this package.
     item_names: Vec<String>,
+    /// Entries changed with `map.set(key, value)` or `map.remove(key)`.
+    changes: Vec<MapChange>,
     /// Constructor the value was built with, e.g. `Balance`; names a ledger key.
     constructor: Option<String>,
     handle: Handle,
+}
+
+/// One entry of a map that was changed in memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MapChange {
+    /// Entrypoint parameters the entry's key is built from, in order.
+    params: Vec<String>,
+    /// New value; `None` for a removal.
+    value: Option<Value>,
 }
 
 /// Values that stand for an SDK object rather than data.
@@ -161,6 +174,22 @@ impl Value {
         if !other.origins.is_empty() {
             self.item_names.clear();
         }
+        for change in &other.changes {
+            self.record(change.clone());
+        }
+    }
+
+    fn record(&mut self, change: MapChange) {
+        if self.changes.len() < MAX_MAP_CHANGES && !self.changes.contains(&change) {
+            self.changes.push(change);
+        }
+    }
+
+    /// The value on its own, without the map or struct it was taken from.
+    fn detached(mut self) -> Self {
+        self.changes.clear();
+        self.forget_items();
+        self
     }
 
     fn join<'v>(values: impl IntoIterator<Item = &'v Value>) -> Self {
@@ -1303,6 +1332,9 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             },
         }
 
+        // `balances.get(id)` on a `Map` loaded from the ledger reads one entry of it.
+        let entry = self.map_entry(&method, &receiver, &arguments);
+
         // Everything else passes its inputs through: `.unwrap_or(0)`, `.into_val(..)`,
         // `.iter()`, `.get(i)`.
         let mut value = receiver;
@@ -1312,14 +1344,68 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 value.absorb(argument);
             }
         }
+        if let Some(change) = entry {
+            value.record(change);
+        } else if method == "get" {
+            value.changes.clear();
+        }
         // `list.push_back(x)` changes `list`.
         if matches!(
             method.as_str(),
-            "push_back" | "push_front" | "set" | "insert" | "append"
+            "push_back" | "push_front" | "set" | "insert" | "append" | "remove"
         ) {
             self.assign(&node.receiver, value.clone());
         }
         value
+    }
+
+    /// Note which entry of a stored map is read, and return the change if it is written.
+    fn map_entry(&mut self, method: &str, map: &Value, arguments: &[Value]) -> Option<MapChange> {
+        let (key, value) = match (method, arguments) {
+            ("get" | "get_unchecked" | "try_get" | "contains_key", [key]) => (key, None),
+            ("set", [key, value]) => (key, Some(value)),
+            ("remove", [key]) => (key, None),
+            _ => return None,
+        };
+        let mut params = Vec::new();
+        collect_params(key, &mut params);
+        if map.ledger_keys().next().is_none() || params.is_empty() {
+            return None;
+        }
+        if matches!(method, "set" | "remove") {
+            return Some(MapChange {
+                params,
+                value: value.cloned().map(Value::detached),
+            });
+        }
+        for stored in map.ledger_keys() {
+            let mut entry = stored.clone();
+            entry.params.extend(params.iter().cloned());
+            self.flow.reads.insert(entry);
+        }
+        None
+    }
+
+    /// Record a ledger write, and one more for each map entry it changes.
+    fn write(&mut self, key: LedgerKey, value: Option<Value>, place: Place) {
+        let changes = value
+            .as_ref()
+            .map(|value| value.changes.clone())
+            .unwrap_or_default();
+        self.flow.writes.push(LedgerWrite {
+            key: key.clone(),
+            value,
+            place,
+        });
+        for change in changes {
+            let mut entry = key.clone();
+            entry.params.extend(change.params);
+            self.flow.writes.push(LedgerWrite {
+                key: entry,
+                value: change.value,
+                place,
+            });
+        }
     }
 
     fn storage(&mut self, node: &syn::ExprMethodCall, method: &str, receiver: Value) -> Value {
@@ -1333,19 +1419,11 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
             ("set", Some(key)) => {
                 let value = node.args.get(1).map(|arg| self.eval(arg));
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: Some(value.unwrap_or_default()),
-                    place,
-                });
+                self.write(key, Some(value.unwrap_or_default()), place);
                 Value::default()
             }
             ("remove", Some(key)) => {
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: None,
-                    place,
-                });
+                self.write(key, None, place);
                 Value::default()
             }
             ("update" | "try_update", Some(key)) => {
@@ -1356,11 +1434,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     .map(|arg| self.eval(arg))
                     .unwrap_or_default();
                 value.origins.insert(Origin::Storage(key.clone()));
-                self.flow.writes.push(LedgerWrite {
-                    key,
-                    value: Some(value.clone()),
-                    place,
-                });
+                self.write(key, Some(value.clone()), place);
                 value
             }
             _ => Value::default(),

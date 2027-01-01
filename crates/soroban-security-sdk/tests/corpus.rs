@@ -81,6 +81,11 @@ const FIXTURES: &[Fixture] = &[
         expected: &[],
     },
     Fixture {
+        name: "clean/near_miss_wrong_address_in_map.rs",
+        source: include_str!("fixtures/clean/near_miss_wrong_address_in_map.rs"),
+        expected: &[],
+    },
+    Fixture {
         name: "clean/near_miss_reinitializable.rs",
         source: include_str!("fixtures/clean/near_miss_reinitializable.rs"),
         expected: &[],
@@ -103,6 +108,11 @@ const FIXTURES: &[Fixture] = &[
     Fixture {
         name: "vulnerable/wrong_address_in_struct.rs",
         source: include_str!("fixtures/vulnerable/wrong_address_in_struct.rs"),
+        expected: &["SSDK027"],
+    },
+    Fixture {
+        name: "vulnerable/wrong_address_in_map.rs",
+        source: include_str!("fixtures/vulnerable/wrong_address_in_map.rs"),
         expected: &["SSDK027"],
     },
     Fixture {
@@ -334,6 +344,10 @@ const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
             ("send_packed", "SSDK027"),
             ("send_batch", "SSDK027"),
         ],
+    ),
+    (
+        "vulnerable/wrong_address_in_map.rs",
+        &[("burn", "SSDK027"), ("close", "SSDK027")],
     ),
 ];
 
