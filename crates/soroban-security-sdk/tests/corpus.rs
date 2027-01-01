@@ -354,6 +354,7 @@ const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
             ("withdraw", "SSDK034"),
             ("deposit", "SSDK034"),
             ("stake", "SSDK034"),
+            ("deposit_request", "SSDK034"),
         ],
     ),
     (

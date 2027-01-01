@@ -24,7 +24,7 @@ admin, and initializers that run twice. Scans of existing code can report new fi
   round (`if caller == admin { panic!() }`). Settings such as a rate, price, oracle,
   limit or treasury count as privileged.
 - **SSDK034** `unchecked-amount-sign`: a caller-supplied `i128` changes a balance
-  with no check that it is positive.
+  with no check that it is positive, also when the amount is a field of a struct.
 - `benchmarks/`: 33 pairs of vulnerable and fixed contracts, each proven by an attack
   test, and `scripts/benchmark.py` to score the scanner on them.
 - `--format findings`: a versioned JSON file with each finding's contract, function,

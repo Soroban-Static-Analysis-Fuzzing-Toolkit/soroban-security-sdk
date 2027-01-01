@@ -1,7 +1,14 @@
 //! Near-miss for SSDK034: every way an amount is known to be positive. Expected: no
 //! findings.
 
-use soroban_sdk::{contractimpl, token, Address, Env};
+use soroban_sdk::{contractimpl, contracttype, token, Address, BytesN, Env};
+
+#[contracttype]
+#[derive(Clone)]
+pub struct Request {
+    pub from: Address,
+    pub amount: i128,
+}
 
 #[contractimpl]
 impl C {
@@ -25,6 +32,20 @@ impl C {
         let this = env.current_contract_address();
         token::Client::new(&env, &token).transfer(&from, &this, &amount);
         credit(&env, &from, amount);
+    }
+
+    /// The amount is a field of a struct.
+    pub fn deposit_request(env: Env, request: Request) {
+        request.from.require_auth();
+        assert!(request.amount > 0);
+        credit(&env, &request.from, request.amount);
+    }
+
+    /// A proof checked in another crate covers the whole request.
+    pub fn claim(env: Env, request: Request, proof: BytesN<32>) {
+        Distributor::verify_and_set_claimed(&env, request.clone(), proof);
+        request.from.require_auth();
+        credit(&env, &request.from, request.amount);
     }
 
     /// Unsigned amounts cannot be negative.
