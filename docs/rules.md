@@ -1,6 +1,6 @@
 # Rule catalogue
 
-soroban-sec ships 23 rules. This file is generated from detector metadata.
+soroban-sec ships 24 rules. This file is generated from detector metadata.
 Regenerate it with `cargo run -p soroban-sec -- --list-rules --format markdown > docs/rules.md`.
 
 | id | rule | severity | confidence | category | default |
@@ -28,6 +28,7 @@ Regenerate it with `cargo run -p soroban-sec -- --list-rules --format markdown >
 | `SSDK030` | `reinitializable-contract` | critical | medium | access-control | on |
 | `SSDK033` | `unverified-privileged-caller` | critical | medium | access-control | on |
 | `SSDK034` | `unchecked-amount-sign` | high | medium | arithmetic | on |
+| `SSDK035` | `per-account-data-in-instance-storage` | high | medium | storage | on |
 
 ## SSDK001 - `missing-require-auth`
 
@@ -376,3 +377,18 @@ Soroban amounts are `i128`, which is signed. Adding a negative amount to a balan
 
 **References:**
 - [SEP-41: Soroban token interface](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0041.md)
+
+## SSDK035 - `per-account-data-in-instance-storage`
+
+- **Severity:** high
+- **Confidence:** medium
+- **Category:** storage
+
+Any user can add their own key to `instance` storage.
+
+Every key in the `instance` tier is part of one ledger entry, which is loaded on every call and may not exceed the per-entry size limit. When a key is built from an address the caller chose, each new user makes that entry larger: every call gets more expensive, and once the limit is reached no instance key can be written. Keys that only an admin can add are not reported, and neither are collections, which SSDK023 covers.
+
+**Tags:** `storage`, `instance`, `state-bloat`, `dos`
+
+**References:**
+- [Stellar docs: State archival](https://developers.stellar.org/docs/learn/encyclopedia/storage/state-archival)

@@ -31,6 +31,7 @@
 //! | `SSDK030` | `reinitializable-contract` | access-control |
 //! | `SSDK033` | `unverified-privileged-caller` | access-control |
 //! | `SSDK034` | `unchecked-amount-sign` | arithmetic |
+//! | `SSDK035` | `per-account-data-in-instance-storage` | storage |
 
 mod access;
 mod arithmetic;
@@ -53,7 +54,8 @@ pub use misc::{
 };
 pub use resources::{ResourceBudgetExceeded, UnboundedLoopOverStorage};
 pub use storage::{
-    MissingTtlExtension, StorageTierConfusion, TemporaryStorageWrite, UnboundedEntryGrowth,
+    MissingTtlExtension, PerAccountInstanceData, StorageTierConfusion, TemporaryStorageWrite,
+    UnboundedEntryGrowth,
 };
 pub use wasm::{ContractOversized, WasmStartFunction, WasmStorageWithoutAuth};
 

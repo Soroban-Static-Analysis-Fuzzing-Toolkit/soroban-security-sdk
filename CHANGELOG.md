@@ -7,12 +7,24 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Added
+
+- **SSDK035** `per-account-data-in-instance-storage`: any user can add a key to the
+  `instance` tier, so the one entry that every call loads grows until it hits the size
+  limit.
+
 ### Changed
 
 - A baseline entry keeps matching its finding when lines move. Old baselines still work;
   write the baseline again to get the new fingerprints.
 - Baseline entries that match no finding are counted on stderr.
 - `AnalysisReport` has a new field, `baseline_matched`.
+
+### Fixed
+
+- **SSDK003** follows an amount through a `let` with no type annotation
+  (`let total = a + b; set(&key, &total)`) and reports `+=`, `-=` and `*=`. Both were
+  missed.
 
 ## [0.3.0] - 2027-01-01
 
