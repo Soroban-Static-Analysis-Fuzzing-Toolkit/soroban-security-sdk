@@ -199,7 +199,11 @@ impl Builder {
             ctx.parameters.insert(param.name.clone());
         }
         if let Some(block) = block {
-            let mut collector = TypeEnvCollector::default();
+            // The collector starts from the parameters, or `let total = a + b` has no type.
+            let mut collector = TypeEnvCollector {
+                env: ctx.env.clone(),
+                ..TypeEnvCollector::default()
+            };
             collector.visit_block(block);
             for (name, kind) in collector.env {
                 ctx.env.entry(name).or_insert(kind);
@@ -645,19 +649,19 @@ impl Builder {
         }
 
         let op = match &node.op {
-            syn::BinOp::Add(_) => IntegerOp::Add,
-            syn::BinOp::Sub(_) => IntegerOp::Sub,
-            syn::BinOp::Mul(_) => IntegerOp::Mul,
-            syn::BinOp::Div(_) => IntegerOp::Div,
-            syn::BinOp::Rem(_) => IntegerOp::Rem,
-            syn::BinOp::Shl(_) => IntegerOp::Shl,
-            syn::BinOp::Shr(_) => IntegerOp::Shr,
+            syn::BinOp::Add(_) | syn::BinOp::AddAssign(_) => IntegerOp::Add,
+            syn::BinOp::Sub(_) | syn::BinOp::SubAssign(_) => IntegerOp::Sub,
+            syn::BinOp::Mul(_) | syn::BinOp::MulAssign(_) => IntegerOp::Mul,
+            syn::BinOp::Div(_) | syn::BinOp::DivAssign(_) => IntegerOp::Div,
+            syn::BinOp::Rem(_) | syn::BinOp::RemAssign(_) => IntegerOp::Rem,
+            syn::BinOp::Shl(_) | syn::BinOp::ShlAssign(_) => IntegerOp::Shl,
+            syn::BinOp::Shr(_) | syn::BinOp::ShrAssign(_) => IntegerOp::Shr,
             syn::BinOp::BitAnd(_) => IntegerOp::BitAnd,
             syn::BinOp::BitOr(_) => IntegerOp::BitOr,
             syn::BinOp::BitXor(_) => IntegerOp::BitXor,
             // Logical operators carry no arithmetic risk.
             syn::BinOp::And(_) | syn::BinOp::Or(_) => return,
-            // Comparisons were handled above; the remaining operators are assignments.
+            // Comparisons were handled above; what remains is bitwise assignment.
             _ => return,
         };
 
