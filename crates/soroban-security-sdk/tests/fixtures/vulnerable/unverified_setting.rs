@@ -1,4 +1,5 @@
-//! Settings that any signer can change. Expected: SSDK033 on every entrypoint.
+//! Settings that any signer can change. Expected: SSDK033 on every entrypoint, and
+//! SSDK035 on the price feed, which also adds an instance key for each asset.
 
 use soroban_sdk::{contractimpl, symbol_short, Address, Env, Symbol};
 

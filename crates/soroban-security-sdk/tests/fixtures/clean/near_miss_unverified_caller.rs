@@ -42,9 +42,9 @@ impl C {
     /// The owner of a balance manages its own operator.
     pub fn set_operator(env: Env, owner: Address, operator: Address) {
         owner.require_auth();
-        env.storage()
-            .instance()
-            .set(&DataKey::Operator(owner), &operator);
+        let key = DataKey::Operator(owner);
+        env.storage().persistent().set(&key, &operator);
+        env.storage().persistent().extend_ttl(&key, 100, 10_000);
     }
 
     /// `admin` is the admin of the new pool, not of this factory.

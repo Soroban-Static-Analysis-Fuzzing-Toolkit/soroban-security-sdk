@@ -1,4 +1,4 @@
-//! Storage detectors (`SSDK002`, `SSDK008`, `SSDK009`, `SSDK023`).
+//! Storage detectors (`SSDK002`, `SSDK008`, `SSDK009`, `SSDK023`, `SSDK035`).
 
 use crate::category::Category;
 use crate::context::AnalysisContext;
@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use crate::model::{StorageAccess, StorageOp, StorageTier};
 use crate::rule::{DetectorMeta, Reference, RuleId};
 use crate::severity::{Confidence, Severity};
+
+use super::access::judged_flows;
 
 /// `SSDK002`: the same ledger key accessed through more than one storage tier.
 ///
@@ -319,6 +321,84 @@ impl Detector for UnboundedEntryGrowth {
 }
 
 crate::declare_detector!(UnboundedEntryGrowth);
+
+/// `SSDK035`: per-account data kept in the one entry every call loads.
+///
+/// All `instance` keys share a single ledger entry. If any user can add a key, the
+/// entry grows with the number of users until it hits the size limit.
+#[derive(Debug, Default)]
+pub struct PerAccountInstanceData;
+
+impl Detector for PerAccountInstanceData {
+    const META: DetectorMeta = DetectorMeta::new(
+        RuleId::new("SSDK035"),
+        "per-account-data-in-instance-storage",
+        "Any user can add their own key to `instance` storage.",
+    )
+    .severity(Severity::High)
+    .confidence(Confidence::Medium)
+    .category(Category::Storage)
+    .description(
+        "Every key in the `instance` tier is part of one ledger entry, which is loaded on \
+         every call and may not exceed the per-entry size limit. When a key is built from \
+         an address the caller chose, each new user makes that entry larger: every call \
+         gets more expensive, and once the limit is reached no instance key can be \
+         written. Keys that only an admin can add are not reported, and neither are \
+         collections, which SSDK023 covers.",
+    )
+    .tags(&["storage", "instance", "state-bloat", "dos"])
+    .references(&[Reference::new(
+        "Stellar docs: State archival",
+        "https://developers.stellar.org/docs/learn/encyclopedia/storage/state-archival",
+    )]);
+
+    fn detect<'a>(&self, ctx: &AnalysisContext<'a>, sink: &mut FindingSink<'a>) {
+        for (entrypoint, flow) in judged_flows(ctx) {
+            if flow.has_trusted_signer() || flow.verifies_proof {
+                continue;
+            }
+            let found = flow.writes.iter().find_map(|write| {
+                let account = write
+                    .key
+                    .params
+                    .iter()
+                    .find(|param| flow.addresses.contains(*param))?;
+                // The flow does not record the tier, so look the write up by position.
+                ctx.model()
+                    .storage_ops
+                    .iter()
+                    .any(|op| {
+                        op.site.file == write.place.file
+                            && op.site.span == write.place.span
+                            && op.tier == StorageTier::Instance
+                            && op.access == StorageAccess::Set
+                            && op.collection_type.is_none()
+                    })
+                    .then_some((write, account))
+            });
+            let Some((write, account)) = found else {
+                continue;
+            };
+            sink.report(format!(
+                "`{}` stores `{}` for each `{account}` in the `instance` tier, which is one \
+                 entry shared by the whole contract",
+                entrypoint.name, write.key.name
+            ))
+            .primary(entrypoint.file, entrypoint.span)
+            .secondary(write.place.file, write.place.span)
+            .label("each new address makes the instance entry larger")
+            .in_function(entrypoint.name.clone())
+            .note(
+                "Anyone can call this with new addresses until the instance entry reaches \
+                 its size limit (64 KiB on mainnet).",
+            )
+            .help("Keep per-account data in `persistent` storage, one entry per account.")
+            .emit();
+        }
+    }
+}
+
+crate::declare_detector!(PerAccountInstanceData);
 
 /// Whether a key variant name suggests state that must outlive its TTL.
 ///
