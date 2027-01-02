@@ -21,7 +21,7 @@
 //! [`Diagnostic`]s rather than aborting the run, so the findings that *could* be
 //! produced are still reported.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -34,6 +34,7 @@ use crate::error::{Error, Result};
 use crate::finding::{
     EntrypointRef, Finding, FindingSink, InvolvedParameter, Location, ParameterRef, ParameterRole,
 };
+use crate::finding_format::stable_fingerprints;
 use crate::manifest::PackageInfo;
 use crate::model::{self, ContractModel};
 use crate::rule::{DetectorMeta, RuleId};
@@ -550,19 +551,33 @@ pub fn analyze_with(
     }
     let (mut kept, suppressed) = suppression::apply(findings, &suppressions);
 
+    // Before the baseline: identical findings are numbered in report order.
+    kept.sort_by_key(Finding::sort_key);
+
+    let mut baseline_matched = BTreeSet::new();
     if !config.baseline.is_empty() {
-        kept.retain(|finding| !config.baseline.contains(&finding.fingerprint()));
+        let mut stable = stable_fingerprints(&kept).into_iter();
+        kept.retain(|finding| {
+            // Baselines written by 0.3.0 or earlier hold the fingerprint with the line in it.
+            let known = [stable.next().unwrap_or_default(), finding.fingerprint()];
+            let accepted = known
+                .into_iter()
+                .find(|fingerprint| config.baseline.contains(fingerprint));
+            let keep = accepted.is_none();
+            baseline_matched.extend(accepted);
+            keep
+        });
     }
 
     if config.report_suppressed {
         kept.extend(suppressed.iter().cloned());
+        kept.sort_by_key(Finding::sort_key);
     }
-
-    kept.sort_by_key(Finding::sort_key);
 
     AnalysisReport {
         findings: kept,
         suppressed,
+        baseline_matched,
         diagnostics,
         budget,
         rules,
@@ -753,6 +768,9 @@ pub struct AnalysisReport {
     pub findings: Vec<Finding>,
     /// Findings silenced by an inline suppression comment.
     pub suppressed: Vec<Finding>,
+    /// Entries of [`AnalysisConfig::baseline`] that matched a finding. The others are
+    /// stale.
+    pub baseline_matched: BTreeSet<String>,
     /// Non-fatal problems encountered during the run.
     pub diagnostics: Vec<Diagnostic>,
     /// Per-entrypoint resource-budget estimates.
@@ -770,6 +788,7 @@ impl AnalysisReport {
         self.findings.extend(other.findings);
         self.findings.sort_by_key(Finding::sort_key);
         self.suppressed.extend(other.suppressed);
+        self.baseline_matched.extend(other.baseline_matched);
         self.budget.entrypoints.extend(other.budget.entrypoints);
         if self.budget.module.is_none() {
             self.budget.module = other.budget.module;

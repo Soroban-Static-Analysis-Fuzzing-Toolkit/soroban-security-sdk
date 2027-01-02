@@ -13,6 +13,13 @@ versions; a rule's behaviour may change, and such changes are listed here.
   `instance` tier, so the one entry that every call loads grows until it hits the size
   limit.
 
+### Changed
+
+- A baseline entry keeps matching its finding when lines move. Old baselines still work;
+  write the baseline again to get the new fingerprints.
+- Baseline entries that match no finding are counted on stderr.
+- `AnalysisReport` has a new field, `baseline_matched`.
+
 ### Fixed
 
 - **SSDK003** follows an amount through a `let` with no type annotation
