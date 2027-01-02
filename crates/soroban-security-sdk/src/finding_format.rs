@@ -75,19 +75,7 @@ pub struct FindingRecord {
 impl FindingsFile {
     /// Build the file for a report.
     pub fn new(report: &AnalysisReport) -> Self {
-        let mut seen: HashMap<String, u32> = HashMap::new();
-        let findings = report
-            .findings
-            .iter()
-            .map(|finding| {
-                let mut record = FindingRecord::new(finding);
-                let identity = record.identity();
-                let occurrence = seen.entry(identity.clone()).or_default();
-                record.fingerprint = fnv1a(&format!("{identity}|{occurrence}"));
-                *occurrence += 1;
-                record
-            })
-            .collect();
+        let findings = records(&report.findings);
         FindingsFile {
             format: FORMAT_NAME,
             version: FORMAT_VERSION,
@@ -98,6 +86,32 @@ impl FindingsFile {
             findings,
         }
     }
+}
+
+/// The fingerprint of each finding, in order, that does not change when lines move.
+///
+/// Identical findings in one function are numbered, so pass all findings of a
+/// report in report order.
+pub fn stable_fingerprints(findings: &[Finding]) -> Vec<String> {
+    records(findings)
+        .into_iter()
+        .map(|record| record.fingerprint)
+        .collect()
+}
+
+fn records(findings: &[Finding]) -> Vec<FindingRecord> {
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    findings
+        .iter()
+        .map(|finding| {
+            let mut record = FindingRecord::new(finding);
+            let identity = record.identity();
+            let occurrence = seen.entry(identity.clone()).or_default();
+            record.fingerprint = fnv1a(&format!("{identity}|{occurrence}"));
+            *occurrence += 1;
+            record
+        })
+        .collect()
 }
 
 impl FindingRecord {

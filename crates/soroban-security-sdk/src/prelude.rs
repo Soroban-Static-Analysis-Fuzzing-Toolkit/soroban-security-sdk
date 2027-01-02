@@ -19,7 +19,7 @@ pub use crate::detector::{Detector, DynDetector};
 pub use crate::finding::{
     Edit, Finding, FindingBuilder, FindingSink, Fix, Location, ParameterRole,
 };
-pub use crate::finding_format::to_findings_string;
+pub use crate::finding_format::{stable_fingerprints, to_findings_string};
 pub use crate::model::{AuthKind, Entrypoint, LoopBound, StorageAccess, StorageOp, StorageTier};
 pub use crate::registry::DetectorRegistry;
 pub use crate::rule::{DetectorMeta, Reference, RuleId};

@@ -7,6 +7,13 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Changed
+
+- A baseline entry keeps matching its finding when lines move. Old baselines still work;
+  write the baseline again to get the new fingerprints.
+- Baseline entries that match no finding are counted on stderr.
+- `AnalysisReport` has a new field, `baseline_matched`.
+
 ## [0.3.0] - 2027-01-01
 
 Finds authorization bugs that 0.2.0 missed: the wrong person signing, anyone acting as
