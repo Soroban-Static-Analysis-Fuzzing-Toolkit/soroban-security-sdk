@@ -133,7 +133,7 @@ const FIXTURES: &[Fixture] = &[
     Fixture {
         name: "vulnerable/unverified_setting.rs",
         source: include_str!("fixtures/vulnerable/unverified_setting.rs"),
-        expected: &["SSDK033"],
+        expected: &["SSDK033", "SSDK035"],
     },
     Fixture {
         name: "vulnerable/missing_auth.rs",
@@ -234,6 +234,16 @@ const FIXTURES: &[Fixture] = &[
         name: "vulnerable/tokens_without_auth.rs",
         source: include_str!("fixtures/vulnerable/tokens_without_auth.rs"),
         expected: &["SSDK001"],
+    },
+    Fixture {
+        name: "clean/near_miss_per_account_instance.rs",
+        source: include_str!("fixtures/clean/near_miss_per_account_instance.rs"),
+        expected: &[],
+    },
+    Fixture {
+        name: "vulnerable/per_account_instance.rs",
+        source: include_str!("fixtures/vulnerable/per_account_instance.rs"),
+        expected: &["SSDK035"],
     },
     Fixture {
         name: "vulnerable/negative_amount.rs",
@@ -393,6 +403,7 @@ const PER_FUNCTION: &[(&str, &[(&str, &str)])] = &[
             ("set_limit", "SSDK033"),
             ("set_treasury", "SSDK033"),
             ("set_asset_price", "SSDK033"),
+            ("set_asset_price", "SSDK035"),
         ],
     ),
 ];

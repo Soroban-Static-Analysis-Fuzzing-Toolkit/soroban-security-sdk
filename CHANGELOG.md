@@ -7,6 +7,12 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Added
+
+- **SSDK035** `per-account-data-in-instance-storage`: any user can add a key to the
+  `instance` tier, so the one entry that every call loads grows until it hits the size
+  limit.
+
 ## [0.3.0] - 2027-01-01
 
 Finds authorization bugs that 0.2.0 missed: the wrong person signing, anyone acting as

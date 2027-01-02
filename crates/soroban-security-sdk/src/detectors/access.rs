@@ -86,7 +86,7 @@ const SETTER_PREFIXES: &[&str] = &[
 
 /// Flows worth judging: exported, not a deploy-time or authorization hook, and
 /// fully evaluated.
-fn judged_flows<'a>(
+pub(super) fn judged_flows<'a>(
     ctx: &AnalysisContext<'a>,
 ) -> impl Iterator<Item = (&'a Entrypoint, &'a EntrypointFlow)> {
     let model = ctx.model();

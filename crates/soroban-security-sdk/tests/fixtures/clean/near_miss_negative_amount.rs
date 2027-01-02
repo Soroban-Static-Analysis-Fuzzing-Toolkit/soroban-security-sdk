@@ -52,9 +52,9 @@ impl C {
     pub fn earn(env: Env, from: Address, points: u64) {
         from.require_auth();
         let key = DataKey::Points(from);
-        let total: u64 = env.storage().instance().get(&key).unwrap_or(0);
+        let total: u64 = env.storage().persistent().get(&key).unwrap_or(0);
         env.storage()
-            .instance()
+            .persistent()
             .set(&key, &total.checked_add(points).unwrap());
     }
 }
