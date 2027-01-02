@@ -48,9 +48,9 @@ impl C {
     /// Everyone sets their own limit.
     pub fn set_my_limit(env: Env, user: Address, limit: i128) {
         user.require_auth();
-        env.storage()
-            .instance()
-            .set(&DataKey::SpendLimit(user), &limit);
+        let key = DataKey::SpendLimit(user);
+        env.storage().persistent().set(&key, &limit);
+        env.storage().persistent().extend_ttl(&key, 100, 10_000);
     }
 
     /// The last price follows from the reserves.

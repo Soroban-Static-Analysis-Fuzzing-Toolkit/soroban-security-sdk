@@ -289,7 +289,10 @@ impl Finding {
         )
     }
 
-    /// Stable identity of the finding, for baselines and SARIF fingerprints.
+    /// Identity of the finding for SARIF, and in baselines written by 0.3.0 or earlier.
+    ///
+    /// It changes when the finding moves to another line. New baselines use
+    /// [`stable_fingerprints`](crate::finding_format::stable_fingerprints).
     ///
     /// Deliberately excludes the message so that re-worded rules do not invalidate
     /// existing baselines.

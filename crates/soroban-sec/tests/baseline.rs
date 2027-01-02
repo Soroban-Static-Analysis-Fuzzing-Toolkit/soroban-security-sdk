@@ -77,3 +77,91 @@ fn baseline_silences_recorded_findings() {
         String::from_utf8_lossy(&report.stdout)
     );
 }
+
+const TWO_CASTS: &str = r#"
+#[contractimpl]
+impl Token {
+    pub fn narrow(env: Env, a: i128, b: i128) -> (u32, u32) {
+        (a as u32, b as u32)
+    }
+}
+"#;
+
+/// Scan `source` with `baseline`, failing on any finding.
+fn scan(source: &Path, baseline: &Path, text: &str) -> std::process::Output {
+    std::fs::write(source, text).expect("write the contract");
+    run(&[
+        source.to_str().expect("path is UTF-8"),
+        "--baseline",
+        baseline.to_str().expect("path is UTF-8"),
+        "--fail-on",
+        "info",
+    ])
+}
+
+fn record(source: &Path, baseline: &Path, text: &str) {
+    std::fs::write(source, text).expect("write the contract");
+    let written = run(&[
+        source.to_str().expect("path is UTF-8"),
+        "--write-baseline",
+        baseline.to_str().expect("path is UTF-8"),
+    ]);
+    assert!(written.status.success());
+}
+
+#[test]
+fn a_baseline_survives_moved_lines_but_not_new_findings() {
+    let source = scratch("baseline-moved.rs");
+    let baseline = scratch("baseline-moved.txt");
+    record(&source, &baseline, TWO_CASTS);
+
+    let moved = scan(&source, &baseline, &format!("// one\n// two\n{TWO_CASTS}"));
+    assert!(
+        moved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&moved.stdout)
+    );
+
+    let added = TWO_CASTS.replace("b as u32)", "b as u32 + a as u32)");
+    let added = scan(&source, &baseline, &added);
+    assert_eq!(added.status.code(), Some(1), "a third cast is new");
+}
+
+#[test]
+fn a_baseline_with_line_based_fingerprints_still_works() {
+    use soroban_security_sdk::prelude::*;
+
+    let source = scratch("baseline-old.rs");
+    let baseline = scratch("baseline-old.txt");
+    std::fs::write(&source, TWO_CASTS).expect("write the contract");
+    let project = Project::from_dir(&source).expect("load the contract");
+    let old: Vec<String> = analyze(&project, &AnalysisConfig::default())
+        .findings
+        .iter()
+        .map(Finding::fingerprint)
+        .collect();
+    std::fs::write(&baseline, old.join("\n")).expect("write the baseline");
+
+    let report = scan(&source, &baseline, TWO_CASTS);
+    assert!(
+        report.status.success(),
+        "{}",
+        String::from_utf8_lossy(&report.stdout)
+    );
+    assert!(!String::from_utf8_lossy(&report.stderr).contains("match no finding"));
+}
+
+#[test]
+fn entries_for_fixed_findings_are_reported_as_stale() {
+    let source = scratch("baseline-stale.rs");
+    let baseline = scratch("baseline-stale.txt");
+    record(&source, &baseline, TWO_CASTS);
+
+    let fixed = scan(&source, &baseline, &TWO_CASTS.replace("b as u32", "0"));
+    assert!(fixed.status.success());
+    let stderr = String::from_utf8_lossy(&fixed.stderr);
+    assert!(
+        stderr.contains("1 baseline entry(s) match no finding"),
+        "{stderr}"
+    );
+}

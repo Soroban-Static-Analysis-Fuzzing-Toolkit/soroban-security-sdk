@@ -174,6 +174,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
     };
     write_output(&cli, &rendered)?;
 
+    let stale = config
+        .baseline
+        .iter()
+        .filter(|entry| !report.baseline_matched.contains(*entry))
+        .count();
+    if stale > 0 {
+        eprintln!(
+            "{stale} baseline entry(s) match no finding any more; \
+             record the current findings again with `--write-baseline`"
+        );
+    }
+
     // Writing a baseline always succeeds: the point is to record the current state
     // so that later runs can fail on *new* findings only.
     if let Some(path) = &cli.write_baseline {
@@ -248,7 +260,7 @@ fn read_baseline(path: &Path) -> Result<Vec<String>> {
 
 /// Write the sorted, de-duplicated fingerprints of `report` to `path`.
 fn write_baseline(path: &Path, report: &AnalysisReport) -> Result<usize> {
-    let mut fingerprints: Vec<String> = report.findings.iter().map(Finding::fingerprint).collect();
+    let mut fingerprints = stable_fingerprints(&report.findings);
     fingerprints.sort();
     fingerprints.dedup();
 

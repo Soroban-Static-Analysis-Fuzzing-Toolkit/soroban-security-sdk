@@ -100,8 +100,9 @@ order, so adding or fixing one can change the fingerprints of the later ones.
 Paths are relative to the scanned directory. Scan the same directory each time to get
 the same fingerprints.
 
-These are not the fingerprints used in baseline files and SARIF. Those include the
-line number and are unchanged, so existing baselines keep working.
+`--write-baseline` records these fingerprints. Baselines written by 0.3.0 or earlier
+contain the line number instead; they still work, and writing the baseline again moves it
+to this format. SARIF keeps the fingerprints with the line number.
 
 ## Versions
 

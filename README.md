@@ -200,6 +200,7 @@ reference lives in [`docs/rules.md`](docs/rules.md).
 | `SSDK030` | `reinitializable-contract` | access-control | critical |
 | `SSDK033` | `unverified-privileged-caller` | access-control | critical |
 | `SSDK034` | `unchecked-amount-sign` | arithmetic | high |
+| `SSDK035` | `per-account-data-in-instance-storage` | storage | high |
 
 Severity can be overridden per rule in `.soroban-sec.toml` without changing the
 catalogue:

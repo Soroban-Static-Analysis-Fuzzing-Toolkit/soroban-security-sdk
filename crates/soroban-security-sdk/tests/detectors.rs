@@ -149,6 +149,43 @@ impl Token {
 }
 
 #[test]
+fn sdk003_follows_a_sum_through_an_unannotated_local() {
+    let report = analyze_source(
+        r#"
+#[contractimpl]
+impl Vault {
+    pub fn record(env: Env, who: Address, principal: i128, fee: i128) {
+        who.require_auth();
+        let total = principal + fee;
+        env.storage().persistent().set(&DataKey::Debt(who), &total);
+    }
+}
+"#,
+    );
+    assert!(fired(&report, "SSDK003"));
+}
+
+#[test]
+fn sdk003_reports_compound_assignment() {
+    for operator in ["+=", "-=", "*="] {
+        let source = format!(
+            r#"
+#[contractimpl]
+impl Vault {{
+    pub fn accrue(env: Env, who: Address, interest: i128) {{
+        who.require_auth();
+        let mut debt: i128 = env.storage().persistent().get(&DataKey::Debt(who.clone())).unwrap();
+        debt {operator} interest;
+        env.storage().persistent().set(&DataKey::Debt(who), &debt);
+    }}
+}}
+"#
+        );
+        assert!(fired(&analyze_source(&source), "SSDK003"), "{operator}");
+    }
+}
+
+#[test]
 fn sdk003_is_quiet_when_overflow_checks_are_on() {
     let project = ProjectBuilder::new()
         .source(
