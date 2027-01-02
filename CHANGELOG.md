@@ -7,6 +7,12 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **SSDK003** follows an amount through a `let` with no type annotation
+  (`let total = a + b; set(&key, &total)`) and reports `+=`, `-=` and `*=`. Both were
+  missed.
+
 ## [0.3.0] - 2027-01-01
 
 Finds authorization bugs that 0.2.0 missed: the wrong person signing, anyone acting as
