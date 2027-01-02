@@ -25,6 +25,8 @@ versions; a rule's behaviour may change, and such changes are listed here.
 - **SSDK003** follows an amount through a `let` with no type annotation
   (`let total = a + b; set(&key, &total)`) and reports `+=`, `-=` and `*=`. Both were
   missed.
+- `--fail-on` exits 1 when a file could not be parsed. The file was only mentioned in the
+  diagnostics, so CI passed without having checked it.
 
 ## [0.3.0] - 2027-01-01
 

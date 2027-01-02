@@ -33,7 +33,7 @@ outputs:
     description: "Path of the written SARIF report."
     value: ${{ steps.analyze.outputs.sarif-file }}
   exit-code:
-    description: "0: nothing at or above `fail-on`. 1: findings at or above it. 2: the scan failed and wrote no report."
+    description: "0: nothing at or above `fail-on`. 1: findings at or above it, or a file that could not be parsed. 2: the scan failed and wrote no report."
     value: ${{ steps.analyze.outputs.exit-code }}
 
 # Inputs reach the scripts through `env:` only. Writing `${{ inputs.x }}` inside a
