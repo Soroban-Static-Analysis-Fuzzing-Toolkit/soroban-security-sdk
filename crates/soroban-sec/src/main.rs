@@ -13,7 +13,8 @@ use anyhow::{anyhow, Context, Result};
 use clap::{Parser, ValueEnum};
 use soroban_security_sdk::prelude::*;
 
-/// Exit status used when `--fail-on` is tripped.
+/// Exit status used when `--fail-on` is tripped, by a finding or by a file that could
+/// not be parsed.
 const EXIT_FINDINGS: u8 = 1;
 /// Exit status used for usage and I/O failures.
 const EXIT_ERROR: u8 = 2;
@@ -96,7 +97,8 @@ struct Cli {
     #[arg(long, value_name = "FILE")]
     write_baseline: Option<PathBuf>,
 
-    /// Exit non-zero when a finding at or above this severity exists.
+    /// Exit non-zero when a finding at or above this severity exists, or when a file
+    /// could not be parsed.
     #[arg(long, value_enum)]
     fail_on: Option<FailOn>,
 
@@ -181,7 +183,16 @@ fn run(cli: Cli) -> Result<ExitCode> {
     }
 
     if let Some(threshold) = cli.fail_on {
-        if report.has_findings_at_or_above(threshold.into()) {
+        // A gate that skipped a file has not checked it, so it must not pass.
+        let unparsed = report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.kind == DiagnosticKind::ParseFailure)
+            .count();
+        if unparsed > 0 {
+            eprintln!("{unparsed} file(s) could not be parsed, so they were not checked");
+        }
+        if unparsed > 0 || report.has_findings_at_or_above(threshold.into()) {
             return Ok(ExitCode::from(EXIT_FINDINGS));
         }
     }

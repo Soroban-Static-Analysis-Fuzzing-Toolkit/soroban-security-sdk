@@ -7,6 +7,11 @@ versions; a rule's behaviour may change, and such changes are listed here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `--fail-on` exits 1 when a file could not be parsed. The file was only mentioned in the
+  diagnostics, so CI passed without having checked it.
+
 ## [0.3.0] - 2027-01-01
 
 Finds authorization bugs that 0.2.0 missed: the wrong person signing, anyone acting as
